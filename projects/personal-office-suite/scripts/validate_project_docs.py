@@ -32,6 +32,7 @@ ALLOWED_CHANGE_FILES = {
     ".github/workflows/personal-office-suite-validation.yml",
     ".github/workflows/personal-office-suite-dotnet.yml",
     ".github/workflows/personal-office-suite-word.yml",
+    ".github/workflows/personal-office-suite-excel.yml",
 }
 FEATURE_ID_PATTERN = re.compile(r"^\|\s*((?:SHR|WRD|XLS|PPT|OUT|ONE|ACC)-\d{3})\s*\|", re.MULTILINE)
 
