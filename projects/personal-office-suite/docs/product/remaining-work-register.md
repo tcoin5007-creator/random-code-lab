@@ -241,8 +241,8 @@ Each pass must identify reviewer, exact commit SHA, test run URL, result and ope
 | Word rich DOCX authoring | PR #10 merged after exact-head compilation, CLI, Open XML validation, custom-part preservation, rich mutation tests and LibreOffice render smoke | Not full Word; advanced layout, lists, objects, references, review UI, proofing, collaboration, accessibility, legacy formats and Microsoft Word fidelity remain open |
 | Excel XLSX package slice | PR #7 merged and tested | Base workbook/cell I/O; no full worksheet model or UI |
 | Excel calculation kernel | PR #11 merged; exact-head build, formula/package tests, .NET contract/API checks, repo validation and PR event checks succeeded | Bounded parser/function subset only; full Excel semantics and differential conformance remain open |
-| Delivery register | PR #12 is superseded by the current-main register branch; replacement PR is being prepared after the Excel merge | Governance document only, not product implementation |
-| Plugin package verifier/store/CLI | Branch `pos/plugin-package-manager`; plugin build and lifecycle/safety test run passed on the branch head that contained the package manager and signing helper; CLI/keygen enhancements were added and the follow-up CI run was triggered | Newest CLI/keygen head must pass every workflow; package creation end-to-end, signed release process, runtime/sandbox and permission broker are not yet complete |
+| Delivery register | PR #13 open on the current-main base | Governance document only, not product implementation |
+| Plugin package verifier/store/CLI | PR #14 open; build, signature/security suite and full CLI keygen → pack → inspect → install → list → uninstall E2E passed on the code head; .NET API/contract and repository validation workflows passed | Installed packages remain disabled. Runtime/sandbox, capability broker, consent/enforcement, updates, rollback, remote repository and activation remain open |
 | PowerPoint / Outlook / OneNote / Access | Registered as planned engines | No executable engine yet |
 
 Useful merged PRs:
@@ -250,6 +250,8 @@ Useful merged PRs:
 - [PR #7 — initial Excel XLSX package engine](https://github.com/tcoin5007-creator/random-code-lab/pull/7)
 - [PR #10 — rich Word DOCX engine](https://github.com/tcoin5007-creator/random-code-lab/pull/10)
 - [PR #11 — bounded Excel formula calculation kernel](https://github.com/tcoin5007-creator/random-code-lab/pull/11)
+- [PR #13 — current delivery register](https://github.com/tcoin5007-creator/random-code-lab/pull/13)
+- [PR #14 — signed plugin package manager](https://github.com/tcoin5007-creator/random-code-lab/pull/14)
 
 A feature is promoted only when its exact current PR head passes the relevant workflow set; successful historical source-branch CI is evidence, not a substitute for new-head verification.
 
