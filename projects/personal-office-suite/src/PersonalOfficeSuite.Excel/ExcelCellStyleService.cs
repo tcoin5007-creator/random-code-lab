@@ -156,10 +156,10 @@ public sealed class ExcelCellStyleService
                 font?.Italic is not null,
                 font?.GetFirstChild<Color>()?.Rgb?.Value,
                 fill?.GetFirstChild<PatternFill>()?.ForegroundColor?.Rgb?.Value,
-                border?.GetFirstChild<LeftBorder>()?.Style?.Value.ToString(),
+                NormalizeToken(border?.GetFirstChild<LeftBorder>()?.Style?.Value.ToString()),
                 format.NumberFormatId?.Value ?? 0U,
-                format.Alignment?.Horizontal?.Value.ToString(),
-                format.Alignment?.Vertical?.Value.ToString(),
+                NormalizeToken(format.Alignment?.Horizontal?.Value.ToString()),
+                NormalizeToken(format.Alignment?.Vertical?.Value.ToString()),
                 format.Alignment?.WrapText?.Value ?? false)];
         }
         catch (ExcelWorkbookException) { throw; }
@@ -468,6 +468,12 @@ public sealed class ExcelCellStyleService
         if (following is null) row.Append(created);
         else row.InsertBefore(created, following);
         return created;
+    }
+
+    private static string? NormalizeToken(string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return value;
+        return char.ToUpperInvariant(value[0]) + value[1..];
     }
 
     private static IReadOnlyList<string> ValidatePackage(string path)
