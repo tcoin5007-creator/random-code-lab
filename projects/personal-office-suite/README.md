@@ -85,14 +85,19 @@ projects/personal-office-suite/
 │   ├── PersonalOfficeSuite.Core/
 │   ├── PersonalOfficeSuite.Api/
 │   ├── PersonalOfficeSuite.Word/
-│   └── PersonalOfficeSuite.Word.Cli/
+│   ├── PersonalOfficeSuite.Word.Cli/
+│   ├── PersonalOfficeSuite.Excel/
+│   ├── PersonalOfficeSuite.Plugins/
+│   └── PersonalOfficeSuite.Plugins.Cli/
 ├── packages/
 ├── services/
 ├── plugins/
 ├── infrastructure/
 ├── tests/
 │   ├── PersonalOfficeSuite.ContractChecks/
-│   └── PersonalOfficeSuite.Word.Tests/
+│   ├── PersonalOfficeSuite.Word.Tests/
+│   ├── PersonalOfficeSuite.Excel.Tests/
+│   └── PersonalOfficeSuite.Plugins.Tests/
 └── scripts/
 ```
 
