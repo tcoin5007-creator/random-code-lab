@@ -152,7 +152,7 @@ public sealed class ExcelWorkbookStructureService
                 };
             }
 
-            workbookPart.Workbook.Save();
+            workbookXml.Save();
         });
     }
 
@@ -182,7 +182,7 @@ public sealed class ExcelWorkbookStructureService
             target.Remove();
             workbookPart.DeletePart(targetPart);
 
-            UpdateActiveTab(workbookPart.Workbook, sheets.Length, targetIndex);
+            UpdateActiveTab(workbookXml, sheets.Length, targetIndex);
             workbookPart.Workbook.Save();
         });
     }
