@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
 using PersonalOfficeSuite.Word;
@@ -77,7 +78,7 @@ try
     Console.WriteLine("PASS: create DOCX, read paragraphs and verify title formatting.");
 
     File.Copy(samplePath, testPath);
-    byte[] preservedPayload = [0x50, 0x4f, 0x53, 0x2d, 0x57, 0x4f, 0x52, 0x44, 0x00, 0xff, 0x10];
+    byte[] preservedPayload = Encoding.UTF8.GetBytes("<custom-data id=\"keep\">preserve</custom-data>");
 
     using (var document = WordprocessingDocument.Open(testPath, true))
     {
