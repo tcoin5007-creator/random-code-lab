@@ -99,7 +99,7 @@ public sealed class WordRichDocumentService
             {
                 throw new WordDocumentException(
                     "The generated rich DOCX failed Open XML validation: "
-                    + string.Join(" | ", errors.Take(10).Select(error => $"{error.Path?.XPath}: {error.Description}")));
+                    + string.Join(" | ", errors.Take(10)));
             }
 
             packageGuard.ReadParagraphs(temporaryPath);
