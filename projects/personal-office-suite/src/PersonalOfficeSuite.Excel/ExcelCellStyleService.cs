@@ -37,6 +37,7 @@ public sealed record ExcelCellStyleResult(
 /// <summary>Creates reusable SpreadsheetML cell styles and assigns them to bounded A1 cells/ranges.</summary>
 public sealed class ExcelCellStyleService
 {
+    private readonly ExcelWorkbookService workbookService = new();
     private const int MaximumStyledCells = 100_000;
     private const int MaximumNumberFormatLength = 256;
     private const int MaximumFontNameLength = 128;
@@ -54,6 +55,7 @@ public sealed class ExcelCellStyleService
         ArgumentNullException.ThrowIfNull(definition);
         ValidateStyle(definition);
         var fullPath = NormalizeExisting(workbookPath);
+        ValidateExistingPackage(fullPath);
         ValidateWorksheetName(worksheetName);
         var references = ExpandRange(cellOrRange);
         var temporary = TemporaryPath(fullPath);
@@ -112,6 +114,7 @@ public sealed class ExcelCellStyleService
     public IReadOnlyList<ExcelCellStyleSnapshot> InspectStyles(string workbookPath, string worksheetName, string cellReference)
     {
         var fullPath = NormalizeExisting(workbookPath);
+        ValidateExistingPackage(fullPath);
         ValidateWorksheetName(worksheetName);
         var reference = ParseCellReference(cellReference);
         try
@@ -469,6 +472,15 @@ public sealed class ExcelCellStyleService
         using var document = SpreadsheetDocument.Open(path, false, new OpenSettings { MaxCharactersInPart = MaximumXmlCharacters });
         return new OpenXmlValidator().Validate(document).Take(20)
             .Select(error => error.Description ?? "Unknown Open XML validation error.").ToArray();
+    }
+
+    private void ValidateExistingPackage(string path)
+    {
+        var errors = workbookService.Validate(path);
+        if (errors.Count > 0)
+            throw new ExcelWorkbookException(
+                "Source workbook failed package validation before style processing: "
+                + string.Join(" | ", errors.Take(10)));
     }
 
     private static void ValidateWorksheetName(string name)
