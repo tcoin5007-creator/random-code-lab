@@ -63,6 +63,10 @@ Technology choices that materially affect fidelity, performance, or licensing mu
 
 Phases may overlap only when module contracts and test ownership are stable.
 
+## Delivery tracking
+
+The exhaustive implementation backlog, outstanding feature inventory, plugin/runtime readiness criteria, ten-pass audit protocol and release gates are maintained in [`docs/product/remaining-work-register.md`](docs/product/remaining-work-register.md). This register is the source of truth for work not yet delivered; a feature remains open until its code, tests and evidence meet the release gates.
+
 ## Repository layout
 
 ```text
