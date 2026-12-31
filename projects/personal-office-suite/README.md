@@ -85,14 +85,16 @@ projects/personal-office-suite/
 │   ├── PersonalOfficeSuite.Core/
 │   ├── PersonalOfficeSuite.Api/
 │   ├── PersonalOfficeSuite.Word/
-│   └── PersonalOfficeSuite.Word.Cli/
+│   ├── PersonalOfficeSuite.Word.Cli/
+│   └── PersonalOfficeSuite.Storage/
 ├── packages/
 ├── services/
 ├── plugins/
 ├── infrastructure/
 ├── tests/
 │   ├── PersonalOfficeSuite.ContractChecks/
-│   └── PersonalOfficeSuite.Word.Tests/
+│   ├── PersonalOfficeSuite.Word.Tests/
+│   └── PersonalOfficeSuite.Storage.Tests/
 └── scripts/
 ```
 
@@ -102,6 +104,6 @@ Empty implementation directories are created only when their first owned artifac
 
 The project includes a minimal .NET 10 API host and independently scoped Word, Excel, plugin-package and local resource-storage modules. The rich Word DOCX slice is merged to main after exact-head build, CLI, Open XML validation, preservation, rich mutation and LibreOffice rendering tests. The Excel package and bounded formula calculation kernel are merged to main; the current calculation subset covers arithmetic, references/ranges, dependency and circular handling, cached result persistence and a documented starter function catalogue. It is not full Excel compatibility. Date/time serials, broad coercion parity, cross-sheet references, structured references, dynamic arrays, full functions, styles, tables, charts, pivots, import/export, collaboration and UI remain incomplete.
 
-The shared storage module now has a separate content-addressed local resource store with immutable blobs, version manifests, optimistic concurrency and idempotency checks. The plugin package manager provides signed .posplug packaging, offline RSA-PSS signing, trusted-key verification, bounded archive extraction, manifest/permission/dependency validation, local inventory and uninstall. The installed state is **InstalledDisabled**. It does not execute plugin payloads: a sandboxed runtime, permission broker, lifecycle supervisor, resource limits, consent UI and kill switch are still required before plugins can be activated. See [the plugin package contract](docs/product/plugin-package-contract.md).
+The shared storage module now has a separate content-addressed local resource store with immutable blobs, version manifests, optimistic concurrency, idempotency, cancellation, path-safety and integrity checks. It is verified for a bounded single-host local profile, not the final multi-user store; SQLite/PostgreSQL, object storage, encryption, authorization, backup/restore and garbage collection remain open. See [the local resource store contract](docs/product/local-resource-store-first-slice.md). The plugin package manager provides signed .posplug packaging, offline RSA-PSS signing, trusted-key verification, bounded archive extraction, manifest/permission/dependency validation, local inventory and uninstall. The installed state is **InstalledDisabled**. It does not execute plugin payloads: a sandboxed runtime, permission broker, lifecycle supervisor, resource limits, consent UI and kill switch are still required before plugins can be activated. See [the plugin package contract](docs/product/plugin-package-contract.md).
 
 PowerPoint, Outlook, OneNote and Access remain planned. Shared identity, persistent workspaces, full file lifecycle, collaboration, synchronization, desktop shell and final installers remain incomplete. Product capabilities must be introduced with source, tests, documentation and compatibility evidence.
