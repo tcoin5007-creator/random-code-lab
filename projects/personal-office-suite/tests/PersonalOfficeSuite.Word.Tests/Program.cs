@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using DocumentFormat.OpenXml.Packaging;
+using DocumentFormat.OpenXml.Wordprocessing;
 using PersonalOfficeSuite.Word;
 
 static void Require(bool condition, string message)
@@ -24,6 +25,8 @@ static void ExpectWordException(Action action, string message)
     throw new InvalidOperationException(message);
 }
 
+static byte[] HashFile(string path) => SHA256.HashData(File.ReadAllBytes(path));
+
 var artifactDirectory = Path.GetFullPath(
     args.Length >= 2 && args[0] == "--artifacts"
         ? args[1]
@@ -42,6 +45,7 @@ try
     var samplePath = Path.Combine(artifactDirectory, "word-engine-visual-sample.docx");
     var testPath = Path.Combine(temporaryRoot, "roundtrip.docx");
     var invalidPath = Path.Combine(temporaryRoot, "invalid.docx");
+    var duplicatePath = Path.Combine(temporaryRoot, "existing.docx");
 
     var definition = new WordDocumentDefinition(
         "Personal Office Suite",
@@ -58,7 +62,19 @@ try
             "Word Engine DOCX round-trip fixture.",
             "This document verifies text, styles, page layout and package preservation."
         ]), "The newly created DOCX did not round-trip its expected text.");
-    Console.WriteLine("PASS: create DOCX and read all expected paragraphs.");
+
+    using (var document = WordprocessingDocument.Open(samplePath, false))
+    {
+        var body = document.MainDocumentPart?.Document?.Body
+            ?? throw new InvalidOperationException("The created DOCX has no body.");
+        var titleRun = body.Elements<Paragraph>().First().Descendants<Run>().First();
+        Require(titleRun.RunProperties?.Bold is not null, "The document title is not bold.");
+        Require(
+            titleRun.RunProperties?.FontSize?.Val?.Value == "32",
+            "The title font size is not 16 points.");
+    }
+
+    Console.WriteLine("PASS: create DOCX, read paragraphs and verify title formatting.");
 
     File.Copy(samplePath, testPath);
     byte[] preservedPayload = [0x50, 0x4f, 0x53, 0x2d, 0x57, 0x4f, 0x52, 0x44, 0x00, 0xff, 0x10];
@@ -73,7 +89,9 @@ try
         customPart.FeedData(payloadStream);
     }
 
-    service.AppendParagraph(testPath, new WordParagraph("Appended paragraph survives save and reopen.", Bold: true));
+    service.AppendParagraph(testPath, new WordParagraph(
+        "Appended paragraph survives save and reopen.",
+        Bold: true));
 
     var paragraphsAfterEdit = service.ReadParagraphs(testPath);
     Require(paragraphsAfterEdit.Count == 4, "AppendParagraph did not add exactly one paragraph.");
@@ -96,19 +114,45 @@ try
             "The unrelated custom XML package part content changed during the edit.");
     }
 
-    Console.WriteLine("PASS: append paragraph, save/reopen, and preserve unrelated custom XML part.");
+    Console.WriteLine("PASS: append paragraph, save/reopen and preserve unrelated custom XML part.");
 
     var validationErrors = service.ValidatePackage(samplePath);
     Require(
         validationErrors.Count == 0,
-        "The generated visual sample failed Open XML validation: " + string.Join(" | ", validationErrors));
+        "The generated DOCX failed Open XML validation: " + string.Join(" | ", validationErrors));
     Console.WriteLine("PASS: generated DOCX passes OpenXmlValidator.");
 
-    var beforeFailedOperation = SHA256.HashData(File.ReadAllBytes(invalidPath = Path.Combine(temporaryRoot, "invalid.docx")));
-}
-catch (DirectoryNotFoundException)
-{
-    throw;
+    File.Copy(samplePath, duplicatePath);
+    var duplicateHashBefore = HashFile(duplicatePath);
+    ExpectWordException(
+        () => service.Create(duplicatePath, definition),
+        "Create must reject an existing destination unless overwrite is explicitly enabled.");
+    Require(
+        HashFile(duplicatePath).SequenceEqual(duplicateHashBefore),
+        "A rejected overwrite attempt changed the existing destination.");
+    Console.WriteLine("PASS: existing destination is protected from accidental overwrite.");
+
+    await File.WriteAllBytesAsync(invalidPath, [0x00, 0x01, 0x02, 0x03, 0xff]);
+    var invalidHashBefore = HashFile(invalidPath);
+    ExpectWordException(
+        () => service.AppendParagraph(invalidPath, new WordParagraph("must not be written")),
+        "AppendParagraph must reject a non-DOCX package.");
+    Require(
+        HashFile(invalidPath).SequenceEqual(invalidHashBefore),
+        "A failed edit modified the original invalid file.");
+    Console.WriteLine("PASS: invalid package is rejected without changing source bytes.");
+
+    ExpectWordException(
+        () => service.ReadParagraphs(Path.Combine(temporaryRoot, "wrong-extension.doc")),
+        "Legacy .doc must not be accepted by the DOCX-only first capability.");
+
+    ExpectWordException(
+        () => service.AppendParagraph(samplePath, new WordParagraph("bad\u0001control")),
+        "Unsupported control characters must be rejected.");
+    Console.WriteLine("PASS: unsupported format and invalid text inputs are rejected.");
+
+    Console.WriteLine($"VISUAL_SAMPLE={samplePath}");
+    Console.WriteLine("PASS: Word Engine DOCX round-trip contract checks completed.");
 }
 finally
 {
