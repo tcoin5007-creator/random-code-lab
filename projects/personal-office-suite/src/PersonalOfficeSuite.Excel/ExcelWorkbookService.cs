@@ -225,7 +225,7 @@ public sealed class ExcelWorkbookService
             return ExcelValue.FromText(cell.InlineString?.InnerText ?? string.Empty);
         if (dataType == CellValues.SharedString)
             return ReadSharedString(raw, workbookPart);
-        if (dataType == CellValues.String)
+        if (dataType == CellValues.String || dataType == CellValues.Date)
             return ExcelValue.FromText(raw ?? string.Empty);
         if (dataType == CellValues.Boolean)
             return ExcelValue.FromBoolean(raw is "1" or "true" or "TRUE");
@@ -262,14 +262,15 @@ public sealed class ExcelWorkbookService
             var sheet = workbook.Sheets?.Elements<Sheet>()
                 .SingleOrDefault(item => string.Equals(item.Name?.Value, worksheetName, StringComparison.Ordinal))
                 ?? throw new ExcelWorkbookException("Worksheet was not found.");
-            var worksheet = (WorksheetPart)document.WorkbookPart!.GetPartById(sheet.Id!);
+            var workbookPart = document.WorkbookPart!;
+            var worksheet = (WorksheetPart)workbookPart.GetPartById(sheet.Id!);
             return worksheet.Worksheet?.GetFirstChild<SheetData>()?.Elements<Row>()
                 .SelectMany(row => row.Elements<Cell>())
                 .Select(cell => new ExcelCellSnapshot(
                     cell.CellReference?.Value ?? string.Empty,
                     cell.DataType?.Value.ToString() ?? (cell.CellFormula is null ? "Number" : "Formula"),
                     cell.CellFormula?.Text,
-                    cell.InlineString?.InnerText ?? cell.CellValue?.Text))
+                    ReadCellValue(cell, workbookPart).ToInvariantString()))
                 .ToArray() ?? Array.Empty<ExcelCellSnapshot>();
         }
         catch (ExcelWorkbookException) { throw; }
