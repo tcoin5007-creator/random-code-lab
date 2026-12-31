@@ -11,7 +11,7 @@
 ## Constraints
 - A table must span at least one header row and one data row.
 - Maximum 64 columns and 100,000 total cells for this implementation slice.
-- Table name is 1–255 ASCII identifier characters, starts with a letter/underscore, contains no spaces, cannot look like an A1 or R1C1 reference and must be unique workbook-wide.
+- Table name is 1–255 ASCII identifier characters, starts with a letter/underscore, contains no spaces, cannot look like an A1 or R1C1 reference and must be unique workbook-wide. Names that collide case-insensitively with an existing table or workbook/worksheet defined name are rejected.
 - Built-in table styles are restricted to TableStyleLight1–21, TableStyleMedium1–28 and TableStyleDark1–11.
 - Header formula cells are rejected. Empty headers are filled with deterministic ColumnN labels; duplicate headers are suffixed (`_2`, `_3`, …) to satisfy table-column uniqueness.
 - A new table must not overlap a merged cell range or an existing table on the same worksheet.
