@@ -49,12 +49,13 @@ try
         var workbookPart = document.WorkbookPart
             ?? throw new InvalidOperationException("Workbook part is missing from the shared-string fixture.");
         var sharedPart = workbookPart.AddNewPart<SharedStringTablePart>();
-        sharedPart.SharedStringTable = new SharedStringTable(
+        var sharedStringTable = new SharedStringTable(
             new SharedStringItem(new Text("Shared text")),
             new SharedStringItem(
                 new Run(new Text("Rich ")),
                 new Run(new Text("text"))));
-        sharedPart.SharedStringTable.Save();
+        sharedPart.SharedStringTable = sharedStringTable;
+        sharedStringTable.Save();
 
         var sheet = workbookPart.Workbook.Sheets!.Elements<Sheet>().Single();
         var worksheetPart = (WorksheetPart)workbookPart.GetPartById(sheet.Id!);
