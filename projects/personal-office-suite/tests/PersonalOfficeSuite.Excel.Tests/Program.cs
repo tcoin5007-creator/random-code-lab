@@ -347,7 +347,62 @@ try
     Require(service.Validate(activeDeletePath).Count == 0,
         "Active-tab recovery after worksheet deletion must preserve Open XML validity.");
 
-    Console.WriteLine("PASS: worksheet add/rename/move/visibility/delete, formula dependency guard, active-tab recovery and atomic failure preservation.");
+    var scopedNamesPath = Path.Combine(root, "worksheet-scoped-names.xlsx");
+    service.Create(scopedNamesPath, "Alpha");
+    structure.AddWorksheet(scopedNamesPath, "Beta");
+    structure.AddWorksheet(scopedNamesPath, "Gamma");
+    using (var document = SpreadsheetDocument.Open(scopedNamesPath, true))
+    {
+        var workbook = document.WorkbookPart!.Workbook!;
+        var definedNames = workbook.DefinedNames ?? workbook.AppendChild(new DefinedNames());
+        definedNames.Append(new DefinedName { Name = "AlphaLocal", LocalSheetId = 0U, Text = "$A$1" });
+        definedNames.Append(new DefinedName { Name = "BetaLocal", LocalSheetId = 1U, Text = "$A$1" });
+        definedNames.Append(new DefinedName { Name = "GammaLocal", LocalSheetId = 2U, Text = "$A$1" });
+        workbook.Save();
+    }
+    Require(service.Validate(scopedNamesPath).Count == 0,
+        "Worksheet-scoped defined-name fixtures must remain valid before structural changes.");
+
+    structure.AddWorksheet(scopedNamesPath, "Inserted", position: 1);
+    using (var document = SpreadsheetDocument.Open(scopedNamesPath, false))
+    {
+        var names = document.WorkbookPart!.Workbook!.DefinedNames!.Elements<DefinedName>()
+            .ToDictionary(item => item.Name!.Value!, item => item.LocalSheetId!.Value, StringComparer.Ordinal);
+        Require(names["AlphaLocal"] == 0U, "Inserting a worksheet must not move scopes before the insertion point.");
+        Require(names["BetaLocal"] == 2U, "Inserting a worksheet must increment later worksheet-scoped name indexes.");
+        Require(names["GammaLocal"] == 3U, "Inserting a worksheet must preserve the owner of every later scoped name.");
+    }
+
+    structure.MoveWorksheet(scopedNamesPath, "Gamma", newPosition: 1);
+    using (var document = SpreadsheetDocument.Open(scopedNamesPath, false))
+    {
+        var names = document.WorkbookPart!.Workbook!.DefinedNames!.Elements<DefinedName>()
+            .ToDictionary(item => item.Name!.Value!, item => item.LocalSheetId!.Value, StringComparer.Ordinal);
+        Require(names["GammaLocal"] == 1U, "Moving a worksheet must move its local defined-name scope with it.");
+        Require(names["BetaLocal"] == 3U, "Moving a worksheet must shift the scopes of intervening worksheets.");
+        Require(names["AlphaLocal"] == 0U, "Moving a later worksheet must not change earlier worksheet scopes.");
+    }
+
+    structure.DeleteWorksheet(scopedNamesPath, "Inserted");
+    using (var document = SpreadsheetDocument.Open(scopedNamesPath, false))
+    {
+        var names = document.WorkbookPart!.Workbook!.DefinedNames!.Elements<DefinedName>()
+            .ToDictionary(item => item.Name!.Value!, item => item.LocalSheetId!.Value, StringComparer.Ordinal);
+        Require(names["BetaLocal"] == 2U, "Deleting a worksheet must decrement later local defined-name indexes.");
+        Require(names["GammaLocal"] == 1U, "Deleting a worksheet must preserve the moved worksheet's local scope.");
+    }
+
+    var beforeScopedNameDelete = HashFile(scopedNamesPath);
+    ExpectExcelException(
+        () => structure.DeleteWorksheet(scopedNamesPath, "Alpha"),
+        "Deleting a worksheet that owns locally scoped defined names must be rejected.");
+    Require(
+        HashFile(scopedNamesPath).SequenceEqual(beforeScopedNameDelete),
+        "Rejecting deletion of a worksheet with local defined names must preserve the original workbook bytes.");
+    Require(service.Validate(scopedNamesPath).Count == 0,
+        "Worksheet-scoped defined-name index maintenance must preserve Open XML validity.");
+
+    Console.WriteLine("PASS: worksheet lifecycle, formula and scoped-name guards, active-tab recovery and atomic failure preservation.");
 
     var stylePath = Path.Combine(root, "styles.xlsx");
     service.Create(stylePath, "Report");
