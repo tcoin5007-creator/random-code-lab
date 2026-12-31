@@ -168,8 +168,7 @@ public sealed class ExcelWorkbookStructureService
                     _ => throw new ExcelWorkbookException("Worksheet visibility value is unsupported.")
                 };
 
-                if (wasVisible)
-                    SelectVisibleActiveTab(workbookXml, sheets, targetPosition);
+                SelectVisibleActiveTab(workbookXml, sheets, targetPosition);
             }
 
             workbookXml.Save();
