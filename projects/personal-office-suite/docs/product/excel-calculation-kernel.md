@@ -1,6 +1,6 @@
 # Excel Formula Calculation Kernel — First Functional Subset
 
-**Implementation status:** code and executable tests added in the Excel calculation development branch; exact-head CI and reference-application conformance still gate promotion.
+**Implementation status:** bounded parser/function subset merged in PR #11; direct-argument versus cell/range coercion correction and regression tests are under review in PR #21. The subset's internal tests pass; broader reference-application conformance remains open.
 **Runtime:** .NET 10. **Package model:** SpreadsheetML via DocumentFormat.OpenXml 3.5.1.
 
 ## Design boundary
@@ -34,6 +34,27 @@ Cross-sheet and external references, defined names, structured references, union
 
 Function recognition does not imply full Excel coercion compatibility. Argument behavior, range-vs-scalar coercion, errors, date handling and locale semantics remain differential-test obligations.
 
+## Aggregate argument provenance and coercion — verified subset
+
+The evaluator now preserves whether a function argument came from a direct scalar expression, one cell reference, or a rectangular range. This provenance is required because Excel does not treat values passed directly to a function the same way it treats text/logical values stored in referenced cells.
+
+| Function | Direct scalar argument | Cell/range reference | Current tested behavior |
+|---|---|---|---|
+| SUM | Numeric text is parsed; TRUE/FALSE become 1/0; nonnumeric direct text returns #VALUE! | Only numeric cells are summed; text/logical/blank cells are ignored | Verified for numeric text, Boolean, text and blank fixtures |
+| AVERAGE | Direct numeric text and logical values are not included; nonnumeric text returns #VALUE! | Only numeric cells contribute; referenced text/logical/blank values are ignored | Verified for scalar and range fixtures |
+| MIN/MAX | Numeric text and logical values are coerced to numbers; invalid direct text returns #VALUE! | Only numeric cells contribute; referenced text/logical/blank values are ignored | MIN verified; MAX follows the same shared implementation |
+| COUNT | Numbers, numeric text and direct logical values are counted; invalid text and errors are not counted | Only numeric cells are counted; text/logical/blank/error values are ignored | Verified for scalar, single-cell, and range fixtures |
+| COUNTA | Every nonblank value is counted | Every nonblank referenced value is counted, including errors and text | Existing typed-value behavior retained |
+| COUNTBLANK | A direct scalar is rejected; the function requires one reference argument | Blank cells are counted; nonblank values and error cells are not counted | Verified for range, error-containing range and invalid scalar input |
+
+The direct-argument/range rules above are based on the Microsoft function references and examples linked below. They are implemented as a deliberately bounded profile; they do not cover every coercion rule for arrays, dates, dynamic arrays, error types or locale-specific values.
+
+**Primary reference material:**
+- [Microsoft: SUM examples, including direct arguments versus cell references](https://support.microsoft.com/en-us/excel/use-the-sum-function-to-sum-numbers-in-a-range)
+- [Microsoft: AVERAGE argument and range handling](https://support.microsoft.com/en-us/excel/functions/average-function)
+- [Microsoft: MIN argument and range handling](https://support.microsoft.com/en-us/excel/functions/min-function)
+- [Microsoft: COUNT argument and range handling](https://support.microsoft.com/en-us/excel/functions/count-function)
+
 ## Calculation and dependency semantics
 
 - The parser creates an expression tree and extracts explicit cell dependencies.
@@ -62,6 +83,8 @@ Values are explicitly typed as Blank, Number, Text, Boolean or Error. Numbers mu
 - Unary sign vs exponentiation precedence.
 - Comparisons, IF branch selection and IFERROR fallback.
 - Range aggregation and dependency extraction.
+- Direct-scalar versus single-cell-reference versus range coercion for SUM, AVERAGE, MIN, MAX and COUNT.
+- COUNTBLANK range argument validation and blank counting when error values are present.
 - Workbook dependency ordering and cached-value persistence.
 - Circular dependency detection.
 - Error literal tokenization.
@@ -72,7 +95,7 @@ Values are explicitly typed as Blank, Number, Text, Boolean or Error. Numbers mu
 ## Required next calculation milestones
 
 1. Differential corpus against a named Microsoft Excel release and LibreOffice release for every supported function and operator.
-2. Full Excel coercion model: blank/text/Boolean/error/date behavior for direct arguments vs range elements.
+2. Complete coercion model beyond the currently tested aggregate subset: unary/binary operators, logical functions, lookup functions, array values, errors and date/time types.
 3. Date systems 1900/1904, serial-60 compatibility, time fractions, date/time functions and locale/time-zone boundaries.
 4. Named ranges and workbook/sheet scopes.
 5. Sheet-qualified references and external-link policy.
