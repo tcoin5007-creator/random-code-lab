@@ -295,8 +295,8 @@ try
         richPath,
         "OpenAI",
         "https://openai.com/");
-    var replacements = richService.ReplaceText(richPath, "improved", "strengthened");
-    Require(replacements == 1, "Text replacement should replace one matching run.");
+    var replacements = richService.ReplaceText(richPath, "improved across", "strengthened through");
+    Require(replacements == 1, "Text replacement should work across adjacent styled runs.");
     richService.AddTrackedInsertionToFirstParagraph(
         richPath,
         " Tracked insertion.",
@@ -310,11 +310,12 @@ try
     Require(reviewedInspection.EndnoteCount == 1, "The endnote was not created.");
     Require(reviewedInspection.HyperlinkCount == 2, "Expected the original and newly inserted hyperlinks.");
     Require(
-        reviewedInspection.Paragraphs.Any(text => text.Contains("strengthened", StringComparison.Ordinal)),
-        "Text replacement did not update the intended rich-text run.");
+        reviewedInspection.Paragraphs.Any(text => text.Contains("strengthened through", StringComparison.Ordinal)),
+        "Cross-run text replacement did not update the intended phrase.");
     Require(
         reviewedInspection.Paragraphs.Any(text => text.Contains("Tracked insertion.", StringComparison.Ordinal)),
         "Tracked insertion is not visible in the review document model.");
+    Require(reviewedInspection.InsertedRevisionCount == 1, "Tracked insertion revision count is incorrect.");
 
     var acceptedChanges = richService.AcceptAllTrackedChanges(richPath);
     Require(acceptedChanges >= 1, "AcceptAllTrackedChanges did not accept the inserted run.");
@@ -334,6 +335,86 @@ try
             text.Contains("Must be rejected.", StringComparison.Ordinal)),
         "RejectAllTrackedChanges left rejected inserted text in the document.");
     Console.WriteLine("PASS: tracked-change rejection.");
+
+    var trackedReplacePath = Path.Combine(temporaryRoot, "tracked-replace.docx");
+    File.Copy(richPath, trackedReplacePath);
+    Require(
+        richService.ReplaceFirstTextWithTrackedChanges(
+            trackedReplacePath,
+            "strengthened through",
+            "revised throughout",
+            "QA Author"),
+        "Tracked replace should create a revision.");
+    var trackedReplaceInspection = richService.Inspect(trackedReplacePath);
+    Require(trackedReplaceInspection.InsertedRevisionCount == 1, "Tracked replace insertion count is incorrect.");
+    Require(trackedReplaceInspection.DeletedRevisionCount == 1, "Tracked replace deletion count is incorrect.");
+    Require(
+        richService.AcceptAllTrackedChanges(trackedReplacePath) == 2,
+        "Accepting tracked replacement should accept both deletion and insertion.");
+    Require(
+        richService.Inspect(trackedReplacePath).Paragraphs.Any(text =>
+            text.Contains("revised throughout", StringComparison.Ordinal)),
+        "Accepted tracked replacement text is missing.");
+
+    var trackedRejectReplacePath = Path.Combine(temporaryRoot, "tracked-replace-reject.docx");
+    File.Copy(richPath, trackedRejectReplacePath);
+    Require(
+        richService.ReplaceFirstTextWithTrackedChanges(
+            trackedRejectReplacePath,
+            "strengthened through",
+            "revised throughout",
+            "QA Author"),
+        "Tracked reject fixture could not be created.");
+    Require(
+        richService.RejectAllTrackedChanges(trackedRejectReplacePath) == 2,
+        "Rejecting tracked replacement should reject both deletion and insertion.");
+    Require(
+        richService.Inspect(trackedRejectReplacePath).Paragraphs.Any(text =>
+            text.Contains("strengthened through", StringComparison.Ordinal)),
+        "Rejected tracked replacement did not restore original text.");
+
+    richService.AppendParagraph(
+        richPath,
+        new WordRichParagraph("Appended rich paragraph", StyleId: "Heading2", KeepWithNext: true));
+    richService.AppendTable(
+        richPath,
+        new WordTableDefinition(
+            [
+                new WordTableRow(["Stage", "Status"]),
+                new WordTableRow(["Phase 2", "Verified"])
+            ]));
+    richService.InsertPageBreak(richPath);
+    richService.UpdatePageLayout(
+        richPath,
+        new WordPageLayout(
+            WidthInches: 8.5,
+            HeightInches: 11,
+            TopMarginInches: 0.75,
+            RightMarginInches: 0.75,
+            BottomMarginInches: 0.75,
+            LeftMarginInches: 0.75));
+    richService.SetDefaultHeader(richPath, "Updated header — Phase 2");
+    richService.SetDefaultFooter(richPath, "Updated footer — Personal Office Suite", includePageNumber: true);
+
+    using (var updatedDocument = WordprocessingDocument.Open(richPath, false))
+    {
+        var updatedSection = updatedDocument.MainDocumentPart!.Document!.Body!
+            .Elements<SectionProperties>().LastOrDefault()
+            ?? throw new InvalidOperationException("Updated section properties are missing.");
+        Require(
+            updatedSection.GetFirstChild<PageSize>()?.Width?.Value == 12240U,
+            "Page layout update did not restore Letter page width.");
+        Require(
+            updatedSection.GetFirstChild<PageMargin>()?.Left?.Value == 1080,
+            "Page layout update did not set 0.75-inch left margin.");
+    }
+
+    var phaseTwoInspection = richService.Inspect(richPath);
+    Require(phaseTwoInspection.TableCount == 2, "AppendTable did not add the second table.");
+    Require(
+        phaseTwoInspection.Paragraphs.Any(text => text.Contains("Appended rich paragraph", StringComparison.Ordinal)),
+        "AppendParagraph did not append the rich paragraph.");
+    Console.WriteLine("PASS: tracked replacement accept/reject, append paragraph/table, page break, page layout and header/footer updates.");
 
     ExpectWordException(
         () => richService.AddExternalHyperlinkToFirstParagraph(
