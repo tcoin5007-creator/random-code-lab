@@ -70,6 +70,30 @@ Private signing keys belong only to the offline package build/release environmen
 
 Package verification completes before extraction. Installation snapshots the input package into the private store, verifies that exact snapshot, extracts into a unique staging directory, writes installation metadata and promotes the directory with a same-filesystem atomic rename. A failed or cancelled installation removes staging data and never activates the plugin.
 
+## 5. Package build and administrative CLI
+
+A developer package source folder uses this structure:
+
+```text
+plugin-source/
+├── manifest.json
+└── payload/
+    └── <entrypoint and assets>
+```
+
+The package builder rejects symbolic links/reparse points, unknown top-level files, duplicate paths, unsafe names, oversized files and missing entrypoints. It creates a ZIP archive with normalized relative paths, signs the canonical package digest and verifies the result against the supplied trust store and host API version before atomically promoting the output package.
+
+CLI commands:
+
+- `pos-plugin keygen <private.pem> <public.pem> <trust.json> --key-id <id>` creates a local RSA-3072 key pair and trust-store file; the private key is owner-only on Unix. Keep private keys offline and out of Git.
+- `pos-plugin pack <plugin-directory> <output.posplug> --private-key <private.pem> --key-id <id> --trust-store <trust.json> --host-api-version <version>` builds and verifies a signed package.
+- `pos-plugin inspect <package.posplug> --trust-store <trust.json> --host-api-version <version>` verifies it without installing.
+- `pos-plugin install <package.posplug> --store <directory> --trust-store <trust.json> --host-api-version <version>` installs it disabled.
+- `pos-plugin list --store <directory>` lists installed package records.
+- `pos-plugin uninstall <plugin-id> <version> --store <directory>` removes the isolated package folder.
+
+The CLI emits JSON for successful operations and uses stable exit codes: 0 success, 2 usage, 3 package/security failure, 4 IO/crypto/unexpected command failure, 130 cancellation. Installed packages remain disabled, and no command activates or executes plugin payloads.
+
 ## 5. Store lifecycle implemented in v1
 
 - Inspect a package and return manifest, digest, signer ID and payload list.
