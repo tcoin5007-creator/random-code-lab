@@ -29,7 +29,7 @@ def main() -> int:
     env["ASPNETCORE_ENVIRONMENT"] = "Development"
 
     process = subprocess.Popen(
-        ["dotnet", "run", "--no-build", "--no-launch-profile", "--project", str(PROJECT)],
+        ["dotnet", "run", "--configuration", "Release", "--no-build", "--no-launch-profile", "--project", str(PROJECT)],
         cwd=ROOT,
         env=env,
         stdout=subprocess.PIPE,
