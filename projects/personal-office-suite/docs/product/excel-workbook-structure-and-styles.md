@@ -62,3 +62,7 @@ The first style slice does not yet implement themes, differential/conditional fo
 - .NET 10 and DocumentFormat.OpenXml 3.5.1.
 - IEEE 29119-style positive, negative and regression acceptance cases.
 - ISO/IEC 25010 maintainability, reliability and security requirements.
+
+## 7. Source package preflight
+
+Before any structural/style operation opens the workbook for mutation or inspection, the engine runs the shared XLSX package validator. This enforces compressed/expanded ZIP limits, path/duplicate-entry/compression-ratio rules, macro-content rejection and Open XML validation before the package is parsed. The modified temporary copy is validated again before atomic replacement.
