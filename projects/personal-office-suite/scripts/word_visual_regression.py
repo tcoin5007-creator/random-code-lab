@@ -42,7 +42,7 @@ def run(command: list[str], *, timeout: int = 60, env: dict[str, str] | None = N
             f"Command failed ({result.returncode}): {' '.join(command)}\n"
             f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}"
         )
-    return result.stdout
+    return result.stdout + result.stderr
 
 
 def create_reference_docx(path: Path) -> None:
@@ -83,22 +83,26 @@ def create_reference_docx(path: Path) -> None:
 
 def render_docx(docx_path: Path, render_directory: Path, label: str) -> Path:
     render_directory.mkdir(parents=True, exist_ok=True)
-    profile = render_directory / f"lo-profile-{label}"
+    profile = render_directory.parent / f"lo-profile-{label}"
     profile.mkdir(parents=True, exist_ok=True)
     profile_uri = profile.resolve().as_uri()
     env = os.environ.copy()
     env["SAL_USE_VCLPLUGIN"] = "gen"
 
-    run(
+    conversion_output = run(
         [
             "soffice",
             f"-env:UserInstallation={profile_uri}",
             "--headless",
+            "--nologo",
+            "--nodefault",
+            "--nofirststartwizard",
+            "--nolockcheck",
             "--convert-to",
-            "pdf",
+            "pdf:writer_pdf_Export",
             "--outdir",
             str(render_directory),
-            str(docx_path),
+            str(docx_path.resolve()),
         ],
         timeout=90,
         env=env,
@@ -106,7 +110,15 @@ def render_docx(docx_path: Path, render_directory: Path, label: str) -> Path:
 
     pdf_path = render_directory / f"{docx_path.stem}.pdf"
     if not pdf_path.is_file():
-        raise RuntimeError(f"LibreOffice did not create the expected PDF: {pdf_path}")
+        discovered_pdfs = sorted(render_directory.rglob("*.pdf"))
+        if len(discovered_pdfs) == 1:
+            pdf_path = discovered_pdfs[0]
+        else:
+            raise RuntimeError(
+                f"LibreOffice did not create the expected PDF: {pdf_path}. "
+                f"Discovered PDFs: {[str(item) for item in discovered_pdfs]}. "
+                f"Conversion output: {conversion_output}"
+            )
 
     info = run(["pdfinfo", str(pdf_path)])
     page_match = re.search(r"^Pages:\s+(\d+)\s*$", info, re.MULTILINE)
