@@ -264,7 +264,10 @@ public sealed class ExcelFormulaEngine
             rangeResolver(first, last, cellResolver);
     }
 
-    private readonly record struct FormulaResult(ExcelValue Value, IReadOnlyList<ExcelValue>? RangeValues = null)
+    private readonly record struct FormulaResult(
+        ExcelValue Value,
+        IReadOnlyList<ExcelValue>? RangeValues = null,
+        bool IsCellReference = false)
     {
         public ExcelValue AsScalar() =>
             RangeValues is null
@@ -273,7 +276,9 @@ public sealed class ExcelFormulaEngine
 
         public IReadOnlyList<ExcelValue> AsValues() => RangeValues ?? [Value];
         public bool IsRange => RangeValues is not null;
+        public bool IsReferenceOrRange => IsCellReference || IsRange;
         public static FormulaResult Scalar(ExcelValue value) => new(value);
+        public static FormulaResult Reference(ExcelValue value) => new(value, IsCellReference: true);
         public static FormulaResult Range(IReadOnlyList<ExcelValue> values) => new(ExcelValue.Blank, values);
     }
 
@@ -292,7 +297,7 @@ public sealed class ExcelFormulaEngine
     private sealed class CellExpression(string reference) : FormulaExpression
     {
         public override FormulaResult Evaluate(EvaluationContext context) =>
-            FormulaResult.Scalar(context.ResolveCell(reference));
+            FormulaResult.Reference(context.ResolveCell(reference));
 
         public override HashSet<string> CollectDependencies() =>
             new([reference], StringComparer.OrdinalIgnoreCase);
@@ -493,30 +498,21 @@ public sealed class ExcelFormulaEngine
         switch (function)
         {
             case "SUM":
-                return ExcelValue.FromNumber(AggregateNumbers(allValues).Sum());
+                return Aggregate(arguments, AggregateMode.Sum);
             case "AVERAGE":
-            {
-                var numbers = AggregateNumbers(allValues);
-                return numbers.Count == 0
-                    ? ExcelValue.Error("#DIV/0!")
-                    : ExcelValue.FromNumber(numbers.Average());
-            }
+                return Aggregate(arguments, AggregateMode.Average);
             case "MIN":
-            {
-                var numbers = AggregateNumbers(allValues);
-                return ExcelValue.FromNumber(numbers.Count == 0 ? 0 : numbers.Min());
-            }
+                return Aggregate(arguments, AggregateMode.Minimum);
             case "MAX":
-            {
-                var numbers = AggregateNumbers(allValues);
-                return ExcelValue.FromNumber(numbers.Count == 0 ? 0 : numbers.Max());
-            }
+                return Aggregate(arguments, AggregateMode.Maximum);
             case "COUNT":
-                return ExcelValue.FromNumber(allValues.Count(value => value.Kind == ExcelValueKind.Number));
+                return ExcelValue.FromNumber(CountNumericArguments(arguments));
             case "COUNTA":
                 return ExcelValue.FromNumber(allValues.Count(value => value.Kind != ExcelValueKind.Blank));
             case "COUNTBLANK":
-                return ExcelValue.FromNumber(allValues.Count(value => value.Kind == ExcelValueKind.Blank));
+                return arguments.Count == 1 && arguments[0].IsReferenceOrRange
+                    ? ExcelValue.FromNumber(arguments[0].AsValues().Count(value => value.Kind == ExcelValueKind.Blank))
+                    : ExcelValue.Error("#VALUE!");
             case "AND":
                 return BooleanAggregate(allValues, requireAll: true);
             case "OR":
@@ -573,16 +569,136 @@ public sealed class ExcelFormulaEngine
         }
     }
 
-    private static List<double> AggregateNumbers(IReadOnlyList<ExcelValue> values)
+    private enum AggregateMode
     {
-        var result = new List<double>();
-        foreach (var value in values)
+        Sum,
+        Average,
+        Minimum,
+        Maximum
+    }
+
+    /// <summary>
+    /// Applies function-specific argument coercion while preserving the distinction between
+    /// direct scalar arguments and cell/range references. Excel intentionally treats these
+    /// differently for common aggregate functions.
+    /// </summary>
+    private static ExcelValue Aggregate(
+        IReadOnlyList<FormulaResult> arguments,
+        AggregateMode mode)
+    {
+        var numbers = new List<double>();
+        foreach (var argument in arguments)
         {
-            if (value.Kind == ExcelValueKind.Number)
-                result.Add(value.Number);
+            if (argument.IsRange)
+            {
+                foreach (var value in argument.AsValues())
+                {
+                    if (value.IsError) return value;
+                    if (value.Kind == ExcelValueKind.Number) numbers.Add(value.Number);
+                }
+
+                continue;
+            }
+
+            var scalar = argument.AsScalar();
+            if (scalar.IsError) return scalar;
+
+            if (argument.IsCellReference)
+            {
+                if (scalar.Kind == ExcelValueKind.Number) numbers.Add(scalar.Number);
+                continue;
+            }
+
+            switch (scalar.Kind)
+            {
+                case ExcelValueKind.Number:
+                    numbers.Add(scalar.Number);
+                    break;
+
+                case ExcelValueKind.Boolean when mode is AggregateMode.Sum
+                    or AggregateMode.Minimum or AggregateMode.Maximum:
+                    numbers.Add(scalar.Boolean ? 1d : 0d);
+                    break;
+
+                case ExcelValueKind.Text when mode is AggregateMode.Sum
+                    or AggregateMode.Minimum or AggregateMode.Maximum:
+                    if (TryParseNumericText(scalar.Text, out var parsed))
+                    {
+                        numbers.Add(parsed);
+                    }
+                    else
+                    {
+                        return ExcelValue.Error("#VALUE!");
+                    }
+                    break;
+
+                case ExcelValueKind.Text when mode == AggregateMode.Average:
+                    // Excel AVERAGE ignores numeric text entered directly as an argument.
+                    if (!TryParseNumericText(scalar.Text, out _))
+                        return ExcelValue.Error("#VALUE!");
+                    break;
+
+                case ExcelValueKind.Blank:
+                case ExcelValueKind.Boolean:
+                    // AVERAGE ignores direct logical values; blank values do not count.
+                    break;
+
+                default:
+                    break;
+            }
         }
 
-        return result;
+        return mode switch
+        {
+            AggregateMode.Sum => ExcelValue.FromNumber(numbers.Sum()),
+            AggregateMode.Average => numbers.Count == 0
+                ? ExcelValue.Error("#DIV/0!")
+                : ExcelValue.FromNumber(numbers.Average()),
+            AggregateMode.Minimum => ExcelValue.FromNumber(numbers.Count == 0 ? 0 : numbers.Min()),
+            AggregateMode.Maximum => ExcelValue.FromNumber(numbers.Count == 0 ? 0 : numbers.Max()),
+            _ => ExcelValue.Error("#VALUE!")
+        };
+    }
+
+    private static int CountNumericArguments(IReadOnlyList<FormulaResult> arguments)
+    {
+        var count = 0;
+        foreach (var argument in arguments)
+        {
+            if (argument.IsRange)
+            {
+                count += argument.AsValues().Count(value => value.Kind == ExcelValueKind.Number);
+                continue;
+            }
+
+            var value = argument.AsScalar();
+            if (argument.IsCellReference)
+            {
+                if (value.Kind == ExcelValueKind.Number) count++;
+                continue;
+            }
+
+            if (value.Kind is ExcelValueKind.Number or ExcelValueKind.Boolean)
+            {
+                count++;
+            }
+            else if (value.Kind == ExcelValueKind.Text && TryParseNumericText(value.Text, out _))
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    private static bool TryParseNumericText(string? value, out double number)
+    {
+        return double.TryParse(
+            value,
+            NumberStyles.Float,
+            CultureInfo.InvariantCulture,
+            out number)
+            && double.IsFinite(number);
     }
 
     private static ExcelValue BooleanAggregate(IReadOnlyList<ExcelValue> values, bool requireAll)
