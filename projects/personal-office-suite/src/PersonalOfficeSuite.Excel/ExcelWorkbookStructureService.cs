@@ -74,6 +74,7 @@ public sealed class ExcelWorkbookStructureService
             if (insertPosition < 0 || insertPosition > current.Length)
                 throw new ExcelWorkbookException("Worksheet insertion position is outside the existing worksheet range.");
             sheets.InsertAt(newSheet, insertPosition);
+            AdjustDefinedNameScopesForInsert(workbookXml, insertPosition);
             AdjustActiveTabForInsert(workbookXml, insertPosition);
             workbookXml.Save();
         });
@@ -131,6 +132,7 @@ public sealed class ExcelWorkbookStructureService
             for (var index = 0; index < ordered.Count; index++)
                 sheets.InsertAt(ordered[index], index);
 
+            AdjustDefinedNameScopesForMove(workbookXml, oldPosition, newPosition);
             AdjustActiveTabForMove(workbookXml, oldPosition, newPosition);
             workbookXml.Save();
         });
@@ -201,6 +203,7 @@ public sealed class ExcelWorkbookStructureService
                     "Worksheet deletion is blocked because the sheet owns related package parts or external relationships.");
 
             var targetIndex = Array.IndexOf(sheets, target);
+            AdjustDefinedNameScopesForDelete(workbookXml, targetIndex);
             target.Remove();
             workbookPart.DeletePart(targetPart);
 
@@ -401,6 +404,53 @@ public sealed class ExcelWorkbookStructureService
                 || Regex.IsMatch(formulaText, unquotedPattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
                 throw new ExcelWorkbookException(
                     $"Worksheet {operation} is blocked because a defined name refers to '{worksheetName}'.");
+        }
+    }
+
+    private static void AdjustDefinedNameScopesForInsert(Workbook workbook, int insertionIndex)
+    {
+        foreach (var definedName in workbook.DefinedNames?.Elements<DefinedName>() ?? [])
+        {
+            if (definedName.LocalSheetId?.Value is uint localSheetId
+                && localSheetId >= (uint)insertionIndex)
+                definedName.LocalSheetId = checked(localSheetId + 1U);
+        }
+    }
+
+    private static void AdjustDefinedNameScopesForMove(Workbook workbook, int oldIndex, int newIndex)
+    {
+        if (oldIndex == newIndex) return;
+
+        foreach (var definedName in workbook.DefinedNames?.Elements<DefinedName>() ?? [])
+        {
+            if (definedName.LocalSheetId?.Value is not uint localSheetId) continue;
+
+            if (localSheetId == (uint)oldIndex)
+                definedName.LocalSheetId = (uint)newIndex;
+            else if (oldIndex < newIndex
+                && localSheetId > (uint)oldIndex
+                && localSheetId <= (uint)newIndex)
+                definedName.LocalSheetId = localSheetId - 1U;
+            else if (newIndex < oldIndex
+                && localSheetId >= (uint)newIndex
+                && localSheetId < (uint)oldIndex)
+                definedName.LocalSheetId = checked(localSheetId + 1U);
+        }
+    }
+
+    private static void AdjustDefinedNameScopesForDelete(Workbook workbook, int removedIndex)
+    {
+        var definedNames = workbook.DefinedNames?.Elements<DefinedName>().ToArray() ?? [];
+        if (definedNames.Any(definedName =>
+            definedName.LocalSheetId?.Value == (uint)removedIndex))
+            throw new ExcelWorkbookException(
+                "Worksheet deletion is blocked because the worksheet owns locally scoped defined names.");
+
+        foreach (var definedName in definedNames)
+        {
+            if (definedName.LocalSheetId?.Value is uint localSheetId
+                && localSheetId > (uint)removedIndex)
+                definedName.LocalSheetId = localSheetId - 1U;
         }
     }
 
