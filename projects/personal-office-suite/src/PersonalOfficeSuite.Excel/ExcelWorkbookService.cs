@@ -137,6 +137,7 @@ public sealed class ExcelWorkbookService
                     ?? throw new ExcelWorkbookException("Worksheet XML is missing.");
                 var cells = worksheet.GetFirstChild<SheetData>()?.Elements<Row>()
                     .SelectMany(row => row.Elements<Cell>()).ToArray() ?? [];
+                var sharedStrings = ReadSharedStringItems(workbookPart);
 
                 var literals = new Dictionary<string, ExcelValue>(StringComparer.OrdinalIgnoreCase);
                 var formulas = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -151,7 +152,7 @@ public sealed class ExcelWorkbookService
                     }
                     else
                     {
-                        literals[reference] = ReadCellValue(cell, workbookPart);
+                        literals[reference] = ReadCellValue(cell, sharedStrings);
                     }
                 }
 
@@ -217,14 +218,18 @@ public sealed class ExcelWorkbookService
         finally { TryDelete(temporary); }
     }
 
-    private static ExcelValue ReadCellValue(Cell cell, WorkbookPart workbookPart)
+    private static IReadOnlyList<SharedStringItem> ReadSharedStringItems(WorkbookPart workbookPart) =>
+        workbookPart.SharedStringTablePart?.SharedStringTable?
+            .Elements<SharedStringItem>().ToArray() ?? [];
+
+    private static ExcelValue ReadCellValue(Cell cell, IReadOnlyList<SharedStringItem> sharedStrings)
     {
         var raw = cell.CellValue?.Text;
         var dataType = cell.DataType?.Value;
         if (dataType == CellValues.InlineString)
             return ExcelValue.FromText(cell.InlineString?.InnerText ?? string.Empty);
         if (dataType == CellValues.SharedString)
-            return ReadSharedString(raw, workbookPart);
+            return ReadSharedString(raw, sharedStrings);
         if (dataType == CellValues.String || dataType == CellValues.Date)
             return ExcelValue.FromText(raw ?? string.Empty);
         if (dataType == CellValues.Boolean)
@@ -238,17 +243,29 @@ public sealed class ExcelWorkbookService
                 : ExcelValue.Blank;
     }
 
-    private static ExcelValue ReadSharedString(string? raw, WorkbookPart workbookPart)
+    private static ExcelValue ReadSharedString(string? raw, IReadOnlyList<SharedStringItem> sharedStrings)
     {
         if (!int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out var index)
             || index < 0)
             return ExcelValue.Error("#VALUE!");
+        if (index >= sharedStrings.Count)
+            return ExcelValue.Error("#REF!");
 
-        var sharedStrings = workbookPart.SharedStringTablePart?.SharedStringTable?
-            .Elements<SharedStringItem>().ToArray() ?? [];
-        return index < sharedStrings.Length
-            ? ExcelValue.FromText(sharedStrings[index].InnerText)
-            : ExcelValue.Error("#REF!");
+        var builder = new StringBuilder();
+        foreach (var child in sharedStrings[index].ChildElements)
+        {
+            if (child is Text text)
+            {
+                builder.Append(text.Text);
+            }
+            else if (child is Run run)
+            {
+                foreach (var runText in run.Elements<Text>())
+                    builder.Append(runText.Text);
+            }
+        }
+
+        return ExcelValue.FromText(builder.ToString());
     }
 
     public IReadOnlyList<ExcelCellSnapshot> ReadCells(string path, string worksheetName)
@@ -264,13 +281,14 @@ public sealed class ExcelWorkbookService
                 ?? throw new ExcelWorkbookException("Worksheet was not found.");
             var workbookPart = document.WorkbookPart!;
             var worksheet = (WorksheetPart)workbookPart.GetPartById(sheet.Id!);
+            var sharedStrings = ReadSharedStringItems(workbookPart);
             return worksheet.Worksheet?.GetFirstChild<SheetData>()?.Elements<Row>()
                 .SelectMany(row => row.Elements<Cell>())
                 .Select(cell => new ExcelCellSnapshot(
                     cell.CellReference?.Value ?? string.Empty,
                     cell.DataType?.Value.ToString() ?? (cell.CellFormula is null ? "Number" : "Formula"),
                     cell.CellFormula?.Text,
-                    ReadCellValue(cell, workbookPart).ToInvariantString()))
+                    ReadCellValue(cell, sharedStrings).ToInvariantString()))
                 .ToArray() ?? Array.Empty<ExcelCellSnapshot>();
         }
         catch (ExcelWorkbookException) { throw; }
