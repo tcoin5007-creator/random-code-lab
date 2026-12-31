@@ -73,7 +73,7 @@ var errors = word.ValidatePackage("example.docx");
 - Existing destination is not overwritten by default.
 - Invalid ZIP/DOCX input is rejected without changing original bytes.
 - Unsupported extension and control characters are rejected.
-- Visual output matches the independent DOCX fixture within the documented pixel-difference threshold using the pinned CI rendering toolchain.
+- Visual output matches the independent DOCX fixture within the documented bounded raster threshold and four-pixel content-geometry tolerance using the pinned CI rendering toolchain.
 
 ## Status transition
 
