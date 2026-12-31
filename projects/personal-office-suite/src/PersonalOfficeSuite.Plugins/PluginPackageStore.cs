@@ -34,7 +34,8 @@ public sealed class PluginPackageStore
             .ConfigureAwait(false);
         try
         {
-            return await (verifier ?? throw new PluginPackageException(\"Plugin signature verifier is required for package inspection.\"))\n                .InspectAsync(snapshotPath, cancellationToken).ConfigureAwait(false);
+            return await (verifier ?? throw new PluginPackageException("Plugin signature verifier is required for package inspection."))
+                .InspectAsync(snapshotPath, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -56,7 +57,8 @@ public sealed class PluginPackageStore
 
             // Verify the exact immutable snapshot that will be extracted. The source file is
             // never extracted directly, preventing a verification/extraction TOCTOU gap.
-            var inspection = await (verifier ?? throw new PluginPackageException(\"Plugin signature verifier is required for installation.\"))\n                .InspectAsync(snapshotPath, cancellationToken)
+            var inspection = await (verifier ?? throw new PluginPackageException("Plugin signature verifier is required for installation."))
+                .InspectAsync(snapshotPath, cancellationToken)
                 .ConfigureAwait(false);
 
             ValidateDependencies(inspection.Manifest);
