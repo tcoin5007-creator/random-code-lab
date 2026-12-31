@@ -27,10 +27,7 @@ internal static class Program
                     RequirePositionals(args, 2);
                     var trustStore = new FilePluginTrustStore(RequiredOption(args, "--trust-store"));
                     var verifier = new PluginPackageVerifier(trustStore, RequiredOption(args, "--host-api-version"));
-                    var store = new PluginPackageStore(
-                        RequiredOption(args, "--store", optional: true) ?? Path.Combine(Path.GetTempPath(), "pos-plugin-inspect"),
-                        verifier);
-                    var result = await store.InspectAsync(args[1]).ConfigureAwait(false);
+                    var result = await verifier.InspectAsync(args[1]).ConfigureAwait(false);
                     Console.WriteLine(JsonSerializer.Serialize(result, JsonOptions));
                     return 0;
                 }
