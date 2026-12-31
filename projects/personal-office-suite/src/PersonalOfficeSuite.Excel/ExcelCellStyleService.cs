@@ -179,7 +179,8 @@ public sealed class ExcelCellStyleService
         var borders = EnsureChild(stylesheet, () => new Borders());
         var styleFormats = EnsureChild(stylesheet, () => new CellStyleFormats());
         var cellFormats = EnsureChild(stylesheet, () => new CellFormats());
-        EnsureBaseStyles(fonts, fills, borders, styleFormats, cellFormats);
+        var cellStyles = EnsureChild(stylesheet, () => new CellStyles());
+        EnsureBaseStyles(fonts, fills, borders, styleFormats, cellFormats, cellStyles);
 
         var font = CreateFont(definition);
         fontIndex = font is null ? 0 : FindOrAppend(fonts, font);
@@ -216,7 +217,13 @@ public sealed class ExcelCellStyleService
         return checked((uint)index);
     }
 
-    private static void EnsureBaseStyles(Fonts fonts, Fills fills, Borders borders, CellStyleFormats styleFormats, CellFormats cellFormats)
+    private static void EnsureBaseStyles(
+        Fonts fonts,
+        Fills fills,
+        Borders borders,
+        CellStyleFormats styleFormats,
+        CellFormats cellFormats,
+        CellStyles cellStyles)
     {
         if (!fonts.Elements<Font>().Any()) fonts.Append(new Font(new FontName { Val = "Calibri" }, new FontSize { Val = 11D }));
         if (!fills.Elements<Fill>().Any())
@@ -230,12 +237,17 @@ public sealed class ExcelCellStyleService
         }
         if (!borders.Elements<Border>().Any()) borders.Append(new Border());
         if (!styleFormats.Elements<CellFormat>().Any()) styleFormats.Append(new CellFormat());
-        if (!cellFormats.Elements<CellFormat>().Any()) cellFormats.Append(new CellFormat());
+        if (!cellFormats.Elements<CellFormat>().Any()) cellFormats.Append(new CellFormat { FormatId = 0U });
+        if (!cellStyles.Elements<CellStyle>().Any())
+        {
+            cellStyles.Append(new CellStyle { Name = "Normal", FormatId = 0U, BuiltinId = 0U });
+        }
         fonts.Count = (uint)fonts.Elements<Font>().Count();
         fills.Count = (uint)fills.Elements<Fill>().Count();
         borders.Count = (uint)borders.Elements<Border>().Count();
         styleFormats.Count = (uint)styleFormats.Elements<CellFormat>().Count();
         cellFormats.Count = (uint)cellFormats.Elements<CellFormat>().Count();
+        cellStyles.Count = (uint)cellStyles.Elements<CellStyle>().Count();
     }
 
     private static T EnsureChild<T>(Stylesheet stylesheet, Func<T> factory) where T : OpenXmlElement
