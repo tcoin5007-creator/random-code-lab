@@ -201,7 +201,7 @@ public sealed class WordRichDocumentService
                 ?? mainPart.AddNewPart<WordprocessingCommentsPart>();
             var comments = commentsPart.Comments ??= new Comments();
 
-            var id = NextCommentId(comments);
+            var id = NextCommentId(comments).ToString(CultureInfo.InvariantCulture);
             var comment = new Comment
             {
                 Id = id,
@@ -263,15 +263,9 @@ public sealed class WordRichDocumentService
         MutateSafely(documentPath, "Text replacement failed.", document =>
         {
             var mainPart = GetMainPart(document);
-            foreach (var textNode in mainPart.Document!.Body!.Descendants<Text>())
+            foreach (var paragraph in mainPart.Document!.Body!.Descendants<Paragraph>())
             {
-                if (textNode.Text.Contains(find, StringComparison.Ordinal))
-                {
-                    var count = CountOccurrences(textNode.Text, find);
-                    textNode.Text = textNode.Text.Replace(find, replacement, StringComparison.Ordinal);
-                    textNode.Space = SpaceProcessingModeValues.Preserve;
-                    replaced += count;
-                }
+                replaced += ReplaceTextAcrossRuns(paragraph, find, replacement);
             }
 
             mainPart.Document.Save();
@@ -1416,6 +1410,77 @@ public sealed class WordRichDocumentService
                 .Select(item => int.TryParse(item.Id?.Value, out var id) ? id : 0))
             .DefaultIfEmpty(0)
             .Max() + 1;
+
+    private static int ReplaceTextAcrossRuns(
+        Paragraph paragraph,
+        string find,
+        string replacement)
+    {
+        var nodes = paragraph.Descendants<Text>().ToArray();
+        if (nodes.Length == 0)
+        {
+            return 0;
+        }
+
+        var originalValues = nodes.Select(node => node.Text ?? string.Empty).ToArray();
+        var flattened = string.Concat(originalValues);
+        if (!flattened.Contains(find, StringComparison.Ordinal))
+        {
+            return 0;
+        }
+
+        var matches = new List<(int Start, int End)>();
+        var position = 0;
+        while ((position = flattened.IndexOf(find, position, StringComparison.Ordinal)) >= 0)
+        {
+            matches.Add((position, position + find.Length));
+            position += find.Length;
+        }
+
+        var globalOffset = 0;
+        for (var nodeIndex = 0; nodeIndex < nodes.Length; nodeIndex++)
+        {
+            var source = originalValues[nodeIndex];
+            var nodeStart = globalOffset;
+            var nodeEnd = nodeStart + source.Length;
+            var cursor = 0;
+            var builder = new System.Text.StringBuilder();
+
+            foreach (var match in matches)
+            {
+                if (match.End <= nodeStart || match.Start >= nodeEnd)
+                {
+                    continue;
+                }
+
+                var localStart = Math.Max(0, match.Start - nodeStart);
+                var localEnd = Math.Min(source.Length, match.End - nodeStart);
+
+                if (localStart > cursor)
+                {
+                    builder.Append(source, cursor, localStart - cursor);
+                }
+
+                if (match.Start >= nodeStart && match.Start < nodeEnd)
+                {
+                    builder.Append(replacement);
+                }
+
+                cursor = Math.Max(cursor, localEnd);
+            }
+
+            if (cursor < source.Length)
+            {
+                builder.Append(source, cursor, source.Length - cursor);
+            }
+
+            nodes[nodeIndex].Text = builder.ToString();
+            nodes[nodeIndex].Space = SpaceProcessingModeValues.Preserve;
+            globalOffset = nodeEnd;
+        }
+
+        return matches.Count;
+    }
 
     private static int CountOccurrences(string source, string value)
     {
