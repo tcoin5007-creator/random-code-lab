@@ -57,9 +57,10 @@ public sealed record ExcelCalculationResult(
     IReadOnlyList<string> EvaluationOrder);
 
 /// <summary>
-/// Deterministic first calculation kernel. It deliberately implements a documented
-/// subset of Excel semantics; unsupported functions return #NAME? rather than
-/// pretending to calculate them.
+/// Deterministic, resource-bounded formula calculation kernel for the Personal Office Suite.
+/// This first compatibility profile deliberately implements only the documented subset of
+/// SpreadsheetML expression and function semantics; unsupported functions return #NAME?
+/// and resource-limit violations are rejected rather than silently approximated.
 /// </summary>
 public sealed class ExcelFormulaEngine
 {
