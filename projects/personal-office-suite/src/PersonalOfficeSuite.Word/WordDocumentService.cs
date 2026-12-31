@@ -312,6 +312,8 @@ public sealed class WordDocumentService
             }
 
             long expandedBytes = 0;
+            var packageEntryNames = new HashSet<string>(StringComparer.Ordinal);
+
             foreach (var entry in archive.Entries)
             {
                 var normalizedName = entry.FullName.Replace('\\', '/');
@@ -319,6 +321,11 @@ public sealed class WordDocumentService
                     || normalizedName.Split('/').Any(segment => segment == ".."))
                 {
                     throw new WordDocumentException("The DOCX package contains an unsafe ZIP entry path.");
+                }
+
+                if (!packageEntryNames.Add(normalizedName))
+                {
+                    throw new WordDocumentException("The DOCX package contains a duplicate ZIP entry path.");
                 }
 
                 if (entry.Length > MaximumExpandedPackageBytes - expandedBytes)
@@ -332,7 +339,7 @@ public sealed class WordDocumentService
                 }
 
                 if (entry.CompressedLength > 0
-                    && entry.Length / Math.Max(1, entry.CompressedLength) > 200)
+                    && entry.Length / (double)entry.CompressedLength > 200.0)
                 {
                     throw new WordDocumentException("The DOCX package contains an excessive compression ratio.");
                 }
