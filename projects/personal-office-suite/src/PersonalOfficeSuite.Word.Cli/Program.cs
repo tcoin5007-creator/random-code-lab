@@ -59,6 +59,26 @@ internal static class WordCli
             Console.Error.WriteLine($"Access denied: {exception.Message}");
             return 6;
         }
+        catch (System.Security.SecurityException exception)
+        {
+            Console.Error.WriteLine($"Security policy denied the operation: {exception.Message}");
+            return 6;
+        }
+        catch (ArgumentException exception)
+        {
+            Console.Error.WriteLine($"Invalid path or argument: {exception.Message}");
+            return 2;
+        }
+        catch (NotSupportedException exception)
+        {
+            Console.Error.WriteLine($"Unsupported operation: {exception.Message}");
+            return 2;
+        }
+        catch (Exception exception)
+        {
+            Console.Error.WriteLine($"Unexpected Word CLI failure: {exception.Message}");
+            return 1;
+        }
     }
 
     private static async Task<int> CreateAsync(WordDocumentService service, string[] args)
