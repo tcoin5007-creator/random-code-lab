@@ -375,16 +375,26 @@ public sealed class ExcelCellStyleService
 
     private static void ValidateStyle(ExcelCellStyleDefinition definition)
     {
-        if (definition.FontName?.Length > MaximumFontNameLength || definition.FontName?.Any(char.IsControl) == true)
+        if (definition.FontName is not null
+            && (string.IsNullOrWhiteSpace(definition.FontName)
+                || definition.FontName.Length > MaximumFontNameLength
+                || definition.FontName.Any(char.IsControl)))
             throw new ExcelWorkbookException("Font name is invalid or exceeds 128 characters.");
         if (definition.FontSizePoints is not null && (!double.IsFinite(definition.FontSizePoints.Value)
             || definition.FontSizePoints.Value is < 1 or > 409))
             throw new ExcelWorkbookException("Font size must be between 1 and 409 points.");
         if (definition.FontColorArgb is not null) _ = NormalizeArgb(definition.FontColorArgb);
         if (definition.FillColorArgb is not null) _ = NormalizeArgb(definition.FillColorArgb);
-        if (definition.BorderColorArgb is not null) _ = NormalizeArgb(definition.BorderColorArgb);
-        if (definition.NumberFormatCode is not null && (definition.NumberFormatCode.Length > MaximumNumberFormatLength
-            || definition.NumberFormatCode.Any(char.IsControl)))
+        if (definition.BorderColorArgb is not null)
+        {
+            _ = NormalizeArgb(definition.BorderColorArgb);
+            if (definition.BorderStyle == ExcelBorderStyle.None)
+                throw new ExcelWorkbookException("A border color requires a non-None border style.");
+        }
+        if (definition.NumberFormatCode is not null
+            && (string.IsNullOrWhiteSpace(definition.NumberFormatCode)
+                || definition.NumberFormatCode.Length > MaximumNumberFormatLength
+                || definition.NumberFormatCode.Any(char.IsControl)))
             throw new ExcelWorkbookException("Custom number format is invalid or exceeds 256 characters.");
     }
 
