@@ -209,8 +209,18 @@ The initial formula-kernel branch passes its exact-head build and executable tes
 
 | Feature ID | Implemented subset | Status | Evidence boundary |
 |---|---|---|---|
-| XLS-002 | Formula AST, typed values, cell/range references and cached-result persistence | IMPLEMENTED pending transplant CI | ExcelFormulaEngine and worksheet recalculation tests |
-| XLS-003 | Recursive precedent evaluation, dependency extraction, circular detection, parser/dependency limits and bounded recalculation | IMPLEMENTED pending transplant CI | Formula engine workbook tests |
-| XLS-004 | Initial aggregation/logical/math/text/information function subset in the formula-kernel specification | IMPLEMENTED pending transplant CI | Function subset tests; cross-application conformance remains open |
+| XLS-002 | Formula AST, typed values, cell/range references and cached-result persistence | VERIFIED for the bounded formula-kernel subset | ExcelFormulaEngine and worksheet recalculation tests |
+| XLS-003 | Recursive precedent evaluation, dependency extraction, circular detection, parser/dependency limits and bounded recalculation | VERIFIED for the bounded formula-kernel subset | Formula engine workbook tests |
+| XLS-004 | Initial aggregation/logical/math/text/information function subset in the formula-kernel specification | VERIFIED for the bounded formula-kernel subset | Function subset tests; cross-application conformance remains open |
 
 Not implemented: complete Excel coercion, dates/time systems/functions, external and cross-sheet references, defined names, structured references, dynamic arrays/spills, iterative/volatile calculation, complete Excel function catalogue, financial/statistical/engineering function families, incremental dependency invalidation, calculation chain, workbook-scale performance profile and Microsoft Excel differential conformance. Formula text calculation is not full Excel compatibility.
+## Plugin package manager implementation snapshot — signed package lifecycle slice
+
+This implementation provides local package inspection, signed source-folder packaging and disabled-by-default install/uninstall. It does not execute plugins or grant requested permissions.
+
+| Feature ID | Verified subset | Status | Evidence boundary |
+|---|---|---|---|
+| SHR-010 | Strict v1 manifest, runtime/capability/permission vocabulary, signed package builder and inspector, trust-store key lookup, local install/list/uninstall and disabled state | VERIFIED for signed local package v1 | Plugin verifier, package builder, store, CLI and full lifecycle CI |
+| SHR-012 | RSA-PSS-SHA256 verification, canonical SHA-256 digest, archive path/duplicate/symlink/size/ratio limits, atomic staging and package tamper rejection | VERIFIED for bounded threat cases | Tamper, untrusted signer, unsafe path, dependency, permission, cancellation and CLI E2E tests |
+
+Still missing: runtime activation, process/WASM sandbox, permission broker and enforcement, consent UI, health checks, resource quotas, IPC schema, scheduler integration, remote catalog, signed repository metadata, key revocation/rotation UX, updates/rollback UI and execution runtime. Installed packages remain disabled.
