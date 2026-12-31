@@ -138,7 +138,9 @@ public sealed class WordRichDocumentService
 
             var mainPart = document.MainDocumentPart
                 ?? throw new WordDocumentException("The package has no main document part.");
-            var body = mainPart.Document?.Body
+            var mainDocument = mainPart.Document
+                ?? throw new WordDocumentException("The package has no main document XML.");
+            var body = mainDocument.Body
                 ?? throw new WordDocumentException("The package has no document body.");
 
             return new WordDocumentInspection(
@@ -147,15 +149,15 @@ public sealed class WordRichDocumentService
                     .Select(paragraph => string.Concat(paragraph.Descendants<Text>().Select(text => text.Text)))
                     .ToArray(),
                 body.Descendants<Table>().Count(),
-                mainPart.Document.Descendants<Hyperlink>().Count(),
-                mainPart.Document.Descendants<BookmarkStart>().Count(),
+                mainDocument.Descendants<Hyperlink>().Count(),
+                mainDocument.Descendants<BookmarkStart>().Count(),
                 mainPart.WordprocessingCommentsPart?.Comments?.Elements<Comment>().Count() ?? 0,
                 mainPart.FootnotesPart?.Footnotes?.Elements<Footnote>().Count(note => note.Id?.Value is > 0) ?? 0,
                 mainPart.EndnotesPart?.Endnotes?.Elements<Endnote>().Count(note => note.Id?.Value is > 0) ?? 0,
                 mainPart.ImageParts.Count(),
                 mainPart.HeaderParts.Count(),
                 mainPart.FooterParts.Count(),
-                mainPart.Document.Descendants<FieldCode>().Any(field =>
+                mainDocument.Descendants<FieldCode>().Any(field =>
                     field.Text.Contains("TOC", StringComparison.OrdinalIgnoreCase)));
         }
         catch (WordDocumentException)
@@ -197,9 +199,9 @@ public sealed class WordRichDocumentService
 
             var commentsPart = mainPart.WordprocessingCommentsPart
                 ?? mainPart.AddNewPart<WordprocessingCommentsPart>();
-            commentsPart.Comments ??= new Comments();
+            var comments = commentsPart.Comments ??= new Comments();
 
-            var id = NextCommentId(commentsPart.Comments);
+            var id = NextCommentId(comments);
             var comment = new Comment
             {
                 Id = id,
@@ -211,7 +213,7 @@ public sealed class WordRichDocumentService
             {
                 Space = SpaceProcessingModeValues.Preserve
             })));
-            commentsPart.Comments.AppendChild(comment);
+            comments.AppendChild(comment);
 
             var firstRun = paragraph.Elements<Run>().FirstOrDefault();
             if (firstRun is null)
@@ -225,7 +227,7 @@ public sealed class WordRichDocumentService
             var rangeEnd = paragraph.InsertAfter(new CommentRangeEnd { Id = id }, lastRun);
             paragraph.InsertAfter(new Run(new CommentReference { Id = id }), rangeEnd);
 
-            commentsPart.Comments.Save();
+            comments.Save();
             mainPart.Document.Save();
         });
     }
@@ -315,12 +317,12 @@ public sealed class WordRichDocumentService
 
             var settingsPart = mainPart.DocumentSettingsPart
                 ?? mainPart.AddNewPart<DocumentSettingsPart>();
-            settingsPart.Settings ??= new Settings();
-            if (settingsPart.Settings.GetFirstChild<TrackRevisions>() is null)
+            var settings = settingsPart.Settings ??= new Settings();
+            if (settings.GetFirstChild<TrackRevisions>() is null)
             {
-                settingsPart.Settings.Append(new TrackRevisions());
+                settings.Append(new TrackRevisions());
             }
-            settingsPart.Settings.Save();
+            settings.Save();
 
             mainPart.Document.Save();
         });
@@ -1002,14 +1004,14 @@ public sealed class WordRichDocumentService
         var table = new Table();
         var properties = new TableProperties(
             new TableWidth { Width = "5000", Type = TableWidthUnitValues.Pct },
-            new TableLayout { Type = TableLayoutValues.Fixed },
             new TableBorders(
                 new TopBorder { Val = BorderValues.Single, Color = "B4C6E7", Size = 6 },
                 new LeftBorder { Val = BorderValues.Single, Color = "B4C6E7", Size = 6 },
                 new BottomBorder { Val = BorderValues.Single, Color = "B4C6E7", Size = 6 },
                 new RightBorder { Val = BorderValues.Single, Color = "B4C6E7", Size = 6 },
                 new InsideHorizontalBorder { Val = BorderValues.Single, Color = "D9E2F3", Size = 4 },
-                new InsideVerticalBorder { Val = BorderValues.Single, Color = "D9E2F3", Size = 4 }));
+                new InsideVerticalBorder { Val = BorderValues.Single, Color = "D9E2F3", Size = 4 }),
+            new TableLayout { Type = TableLayoutValues.Fixed });
 
         if (!string.IsNullOrWhiteSpace(definition.StyleId))
         {
@@ -1075,9 +1077,7 @@ public sealed class WordRichDocumentService
     private static int CreateNumberingDefinition(MainDocumentPart mainPart, WordListKind kind)
     {
         var part = mainPart.NumberingDefinitionsPart ?? mainPart.AddNewPart<NumberingDefinitionsPart>();
-        part.Numbering ??= new Numbering();
-
-        var numbering = part.Numbering;
+        var numbering = part.Numbering ??= new Numbering();
         var abstractId = numbering.Elements<AbstractNum>()
             .Select(item => item.AbstractNumberId?.Value ?? 0)
             .DefaultIfEmpty(-1)
@@ -1230,20 +1230,20 @@ public sealed class WordRichDocumentService
     private static void EnsureBuiltInStyles(MainDocumentPart mainPart)
     {
         var part = mainPart.StyleDefinitionsPart ?? mainPart.AddNewPart<StyleDefinitionsPart>();
-        part.Styles ??= new Styles();
+        var styles = part.Styles ??= new Styles();
 
-        EnsureNormalStyle(part.Styles);
-        AddParagraphStyle(part.Styles, "Title", "Title", 36, "1F1F1F", bold: true, before: 0, after: 240);
-        AddParagraphStyle(part.Styles, "Subtitle", "Subtitle", 24, "666666", bold: false, before: 0, after: 160);
-        AddParagraphStyle(part.Styles, "Heading1", "Heading 1", 32, "1F4E78", bold: true, before: 360, after: 160, outlineLevel: 0);
-        AddParagraphStyle(part.Styles, "Heading2", "Heading 2", 28, "2F5597", bold: true, before: 280, after: 120, outlineLevel: 1);
-        AddParagraphStyle(part.Styles, "Heading3", "Heading 3", 24, "44546A", bold: true, before: 200, after: 80, outlineLevel: 2);
-        AddParagraphStyle(part.Styles, "Quote", "Quote", 22, "595959", bold: false, before: 120, after: 120, italic: true);
-        AddParagraphStyle(part.Styles, "Code", "Code", 20, "333333", bold: false, before: 80, after: 80, fontFamily: "Consolas");
-        AddParagraphStyle(part.Styles, "TOCHeading", "Table of Contents", 28, "1F4E78", bold: true, before: 160, after: 120);
-        AddParagraphStyle(part.Styles, "FootnoteText", "Footnote Text", 18, "404040", bold: false, before: 0, after: 0);
+        EnsureNormalStyle(styles);
+        AddParagraphStyle(styles, "Title", "Title", 36, "1F1F1F", bold: true, before: 0, after: 240);
+        AddParagraphStyle(styles, "Subtitle", "Subtitle", 24, "666666", bold: false, before: 0, after: 160);
+        AddParagraphStyle(styles, "Heading1", "Heading 1", 32, "1F4E78", bold: true, before: 360, after: 160, outlineLevel: 0);
+        AddParagraphStyle(styles, "Heading2", "Heading 2", 28, "2F5597", bold: true, before: 280, after: 120, outlineLevel: 1);
+        AddParagraphStyle(styles, "Heading3", "Heading 3", 24, "44546A", bold: true, before: 200, after: 80, outlineLevel: 2);
+        AddParagraphStyle(styles, "Quote", "Quote", 22, "595959", bold: false, before: 120, after: 120, italic: true);
+        AddParagraphStyle(styles, "Code", "Code", 20, "333333", bold: false, before: 80, after: 80, fontFamily: "Consolas");
+        AddParagraphStyle(styles, "TOCHeading", "Table of Contents", 28, "1F4E78", bold: true, before: 160, after: 120);
+        AddParagraphStyle(styles, "FootnoteText", "Footnote Text", 18, "404040", bold: false, before: 0, after: 0);
 
-        part.Styles.Save();
+        styles.Save();
     }
 
     private static void EnsureNormalStyle(Styles styles)
@@ -1318,9 +1318,9 @@ public sealed class WordRichDocumentService
     private static void ConfigureFieldsToUpdate(MainDocumentPart mainPart)
     {
         var settingsPart = mainPart.DocumentSettingsPart ?? mainPart.AddNewPart<DocumentSettingsPart>();
-        settingsPart.Settings ??= new Settings();
-        settingsPart.Settings.UpdateFieldsOnOpen = new UpdateFieldsOnOpen { Val = true };
-        settingsPart.Settings.Save();
+        var settings = settingsPart.Settings ??= new Settings();
+        settings.UpdateFieldsOnOpen = new UpdateFieldsOnOpen { Val = true };
+        settings.Save();
     }
 
     private static void SetDocumentProperties(
