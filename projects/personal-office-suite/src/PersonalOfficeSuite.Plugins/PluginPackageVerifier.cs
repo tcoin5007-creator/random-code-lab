@@ -101,6 +101,17 @@ public static class PluginPackageDigest
             var name = entry.FullName;
             var isDirectory = name.EndsWith("/", StringComparison.Ordinal);
             PluginValidation.ValidatePackagePath(name, allowManifestFiles: true, allowDirectory: isDirectory);
+
+            // The v1 format has exactly two root metadata files. All other entries,
+            // including directory records, must remain inside payload/. This prevents
+            // signed-but-unexpected root files from silently becoming installable state.
+            var isRootMetadata = string.Equals(name, "manifest.json", StringComparison.Ordinal)
+                || string.Equals(name, "signature.json", StringComparison.Ordinal);
+            if (isDirectory
+                ? !name.StartsWith("payload/", StringComparison.Ordinal)
+                : !isRootMetadata && !name.StartsWith("payload/", StringComparison.Ordinal))
+                throw new PluginPackageException("Plugin archive may contain only root manifest/signature metadata and payload/ content.");
+
             if (!names.Add(name))
                 throw new PluginPackageException("Plugin archive contains duplicate paths (case-insensitive).");
 
