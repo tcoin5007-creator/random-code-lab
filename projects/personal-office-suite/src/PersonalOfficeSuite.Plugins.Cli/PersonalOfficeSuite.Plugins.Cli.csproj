@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>PersonalOfficeSuite.Plugins.Cli</RootNamespace>
+    <AssemblyName>pos-plugin</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../PersonalOfficeSuite.Plugins/PersonalOfficeSuite.Plugins.csproj" />
+  </ItemGroup>
+</Project>
