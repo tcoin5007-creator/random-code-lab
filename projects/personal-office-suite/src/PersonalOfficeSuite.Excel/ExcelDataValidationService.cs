@@ -69,7 +69,7 @@ public sealed class ExcelDataValidationService
                     ?? throw new ExcelWorkbookException("Worksheet relationship ID is missing.")) as WorksheetPart
                     ?? throw new ExcelWorkbookException("Worksheet relationship is invalid.");
                 var worksheet = worksheetPart.Worksheet ?? throw new ExcelWorkbookException("Worksheet XML is missing.");
-                var validations = worksheet.DataValidations;
+                var validations = worksheet.Elements<DataValidations>().FirstOrDefault();
                 if (validations is null)
                 {
                     validations = new DataValidations();
@@ -143,7 +143,7 @@ public sealed class ExcelDataValidationService
                     ?? throw new ExcelWorkbookException("Worksheet relationship ID is missing.")) as WorksheetPart
                     ?? throw new ExcelWorkbookException("Worksheet relationship is invalid.");
                 var worksheet = worksheetPart.Worksheet ?? throw new ExcelWorkbookException("Worksheet XML is missing.");
-                var validations = worksheet.DataValidations;
+                var validations = worksheet.Elements<DataValidations>().FirstOrDefault();
                 if (validations is not null)
                 {
                     foreach (var existing in validations.Elements<DataValidation>().Where(item =>
@@ -184,7 +184,7 @@ public sealed class ExcelDataValidationService
                 ?? throw new ExcelWorkbookException("Worksheet relationship ID is missing.")) as WorksheetPart
                 ?? throw new ExcelWorkbookException("Worksheet relationship is invalid.");
             var worksheet = worksheetPart.Worksheet ?? throw new ExcelWorkbookException("Worksheet XML is missing.");
-            return worksheet.DataValidations?.Elements<DataValidation>().Select(validation => new ExcelDataValidationSnapshot(
+            return worksheet.Elements<DataValidations>().FirstOrDefault()?.Elements<DataValidation>().Select(validation => new ExcelDataValidationSnapshot(
                 validation.SequenceOfReferences?.InnerText ?? string.Empty,
                 validation.Type?.Value.ToString() ?? "None",
                 validation.Operator?.Value.ToString(),
@@ -335,11 +335,15 @@ public sealed class ExcelDataValidationService
 
     private static void InsertInWorksheetOrder(Worksheet worksheet, DataValidations validations)
     {
-        var following = worksheet.ChildElements.FirstOrDefault(child => child is Hyperlinks
-            or PrintOptions or PageMargins or PageSetup or HeaderFooter or RowBreaks or ColumnBreaks
-            or CustomProperties or CellWatches or IgnoredErrors or SmartTags or Drawing or LegacyDrawing
-            or LegacyDrawingHeaderFooter or DrawingHF or Picture or OleObjects or Controls or WebPublishItems
-            or TableParts or ExtensionList);
+        // DataValidations is ordered before hyperlinks and the remaining worksheet tail elements.
+        // Use XML local names because the pinned Open XML SDK does not expose every worksheet child
+        // through generated strongly-typed convenience properties.
+        var following = worksheet.ChildElements.FirstOrDefault(child => child.LocalName is
+            "hyperlinks" or "printOptions" or "pageMargins" or "pageSetup" or "headerFooter"
+            or "rowBreaks" or "colBreaks" or "customProperties" or "cellWatches"
+            or "ignoredErrors" or "smartTags" or "drawing" or "legacyDrawing"
+            or "legacyDrawingHF" or "picture" or "oleObjects" or "controls"
+            or "webPublishItems" or "tableParts" or "extLst");
         if (following is null) worksheet.Append(validations);
         else worksheet.InsertBefore(validations, following);
     }
