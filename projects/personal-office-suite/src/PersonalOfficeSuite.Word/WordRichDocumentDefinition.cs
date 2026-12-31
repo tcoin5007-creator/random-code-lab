@@ -87,4 +87,6 @@ public sealed record WordDocumentInspection(
     int ImageCount,
     int HeaderPartCount,
     int FooterPartCount,
+    int InsertedRevisionCount,
+    int DeletedRevisionCount,
     bool HasTableOfContents);
