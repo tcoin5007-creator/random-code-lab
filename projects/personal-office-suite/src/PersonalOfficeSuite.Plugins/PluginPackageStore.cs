@@ -12,16 +12,16 @@ namespace PersonalOfficeSuite.Plugins;
 public sealed class PluginPackageStore
 {
     private readonly string rootPath;
-    private readonly PluginPackageVerifier verifier;
+    private readonly PluginPackageVerifier? verifier;
     private readonly SemaphoreSlim gate = new(1, 1);
 
-    public PluginPackageStore(string rootPath, PluginPackageVerifier verifier)
+    public PluginPackageStore(string rootPath, PluginPackageVerifier? verifier = null)
     {
         if (string.IsNullOrWhiteSpace(rootPath))
             throw new ArgumentException("A plugin store directory is required.", nameof(rootPath));
 
         this.rootPath = Path.GetFullPath(rootPath);
-        this.verifier = verifier ?? throw new ArgumentNullException(nameof(verifier));
+        this.verifier = verifier;
         Directory.CreateDirectory(this.rootPath);
         EnsureNotReparsePoint(this.rootPath, "Plugin store root");
     }
@@ -34,7 +34,7 @@ public sealed class PluginPackageStore
             .ConfigureAwait(false);
         try
         {
-            return await verifier.InspectAsync(snapshotPath, cancellationToken).ConfigureAwait(false);
+            return await (verifier ?? throw new PluginPackageException(\"Plugin signature verifier is required for package inspection.\"))\n                .InspectAsync(snapshotPath, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -56,7 +56,7 @@ public sealed class PluginPackageStore
 
             // Verify the exact immutable snapshot that will be extracted. The source file is
             // never extracted directly, preventing a verification/extraction TOCTOU gap.
-            var inspection = await verifier.InspectAsync(snapshotPath, cancellationToken)
+            var inspection = await (verifier ?? throw new PluginPackageException(\"Plugin signature verifier is required for installation.\"))\n                .InspectAsync(snapshotPath, cancellationToken)
                 .ConfigureAwait(false);
 
             ValidateDependencies(inspection.Manifest);
