@@ -64,11 +64,14 @@ def main() -> int:
         engines = status.get("engines")
         if not isinstance(engines, list) or len(engines) != 6:
             raise AssertionError("API must publish exactly six planned engine descriptors.")
-        word_engines = [item for item in engines if item.get("id") == "word"]
-        other_engines = [item for item in engines if item.get("id") != "word"]
-        if len(word_engines) != 1 or word_engines[0].get("lifecycleStatus") != "partial":
-            raise AssertionError("The API must report Word as partial, not complete.")
-        if any(item.get("lifecycleStatus") != "planned" for item in other_engines):
+        expected_partial = {"word", "excel"}
+        partial_engines = [item for item in engines if item.get("id") in expected_partial]
+        planned_engines = [item for item in engines if item.get("id") not in expected_partial]
+        if {item.get("id") for item in partial_engines} != expected_partial:
+            raise AssertionError("The API must expose exactly the Word and Excel implementation slices.")
+        if any(item.get("lifecycleStatus") != "partial" for item in partial_engines):
+            raise AssertionError("Word and Excel must be reported as partial, not complete.")
+        if any(item.get("lifecycleStatus") != "planned" for item in planned_engines):
             raise AssertionError("Engines without an implementation slice must remain planned.")
 
         _, discovered = request_json("/api/v1/engines")
