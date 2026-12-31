@@ -582,6 +582,23 @@ try
         () => tableService.CreateTable(tablePath, "Data", "InvalidStyleTable", "E1:F3", "TableStyleMedium99"),
         "Unsupported built-in table style identifiers must be rejected.");
 
+    using (var document = SpreadsheetDocument.Open(tablePath, true))
+    {
+        var workbook = document.WorkbookPart!.Workbook!;
+        var definedNames = workbook.DefinedNames ?? workbook.AppendChild(new DefinedNames());
+        definedNames.Append(new DefinedName { Name = "ReservedTable", Text = "Data!$A$1" });
+        workbook.Save();
+    }
+    Require(service.Validate(tablePath).Count == 0,
+        "The workbook-scoped defined-name collision fixture must remain a valid XLSX package.");
+    var beforeDefinedNameConflict = HashFile(tablePath);
+    ExpectExcelException(
+        () => tableService.CreateTable(tablePath, "Data", "ReservedTable", "E1:F3"),
+        "Native table names must not collide with existing defined names.");
+    Require(
+        HashFile(tablePath).SequenceEqual(beforeDefinedNameConflict),
+        "Rejecting a table/defined-name collision must preserve the original workbook bytes.");
+
     tableService.RemoveTable(tablePath, "Data", "RevenueTable");
     Require(tableService.ListTables(tablePath).Count == 0, "Removed table must not remain in the table inventory.");
     Require(service.Validate(tablePath).Count == 0, "Workbook after table removal must pass OpenXmlValidator.");
