@@ -156,10 +156,10 @@ public sealed class ExcelCellStyleService
                 font?.Italic is not null,
                 font?.GetFirstChild<Color>()?.Rgb?.Value,
                 fill?.GetFirstChild<PatternFill>()?.ForegroundColor?.Rgb?.Value,
-                NormalizeToken(border?.GetFirstChild<LeftBorder>()?.Style?.Value.ToString()),
+                NormalizeToken(border?.GetFirstChild<LeftBorder>()?.Style?.InnerText),
                 format.NumberFormatId?.Value ?? 0U,
-                NormalizeToken(format.Alignment?.Horizontal?.Value.ToString()),
-                NormalizeToken(format.Alignment?.Vertical?.Value.ToString()),
+                NormalizeToken(format.Alignment?.Horizontal?.InnerText),
+                NormalizeToken(format.Alignment?.Vertical?.InnerText),
                 format.Alignment?.WrapText?.Value ?? false)];
         }
         catch (ExcelWorkbookException) { throw; }
