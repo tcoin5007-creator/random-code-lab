@@ -104,8 +104,7 @@ public sealed class WordDocumentService
                 false,
                 CreateOpenSettings());
 
-            var body = document.MainDocumentPart?.Document?.Body
-                ?? throw new WordDocumentException("The DOCX package has no main document body.");
+            var body = GetDocxMainBody(document);
 
             return body.Descendants<Paragraph>()
                 .Select(paragraph => string.Concat(
@@ -149,8 +148,7 @@ public sealed class WordDocumentService
                 true,
                 CreateOpenSettings()))
             {
-                var body = document.MainDocumentPart?.Document?.Body
-                    ?? throw new WordDocumentException("The DOCX package has no main document body.");
+                var body = GetDocxMainBody(document);
 
                 var sectionProperties = body.Elements<SectionProperties>().LastOrDefault();
                 var newParagraph = CreateBodyParagraph(paragraph);
@@ -347,16 +345,41 @@ public sealed class WordDocumentService
                 expandedBytes += entry.Length;
             }
 
-            if (archive.GetEntry("[Content_Types].xml") is null
-                || archive.GetEntry("word/document.xml") is null)
+            if (archive.GetEntry("[Content_Types].xml") is null)
             {
-                throw new WordDocumentException("The file is not a valid WordprocessingML DOCX package.");
+                throw new WordDocumentException("The package is missing the required content-types manifest.");
+            }
+
+            if (archive.Entries.Any(entry =>
+                entry.FullName.EndsWith("/vbaProject.bin", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(entry.FullName, "vbaProject.bin", StringComparison.OrdinalIgnoreCase)
+                || entry.FullName.EndsWith("/vbaProjectSignature.bin", StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new WordDocumentException("Macro-enabled packages are not supported by the DOCX-only capability.");
             }
         }
         catch (InvalidDataException exception)
         {
             throw new WordDocumentException("The file is not a readable DOCX ZIP package.", exception);
         }
+    }
+
+    private static Body GetDocxMainBody(WordprocessingDocument document)
+    {
+        var mainPart = document.MainDocumentPart
+            ?? throw new WordDocumentException("The package has no officeDocument main part.");
+
+        const string docxMainPartContentType =
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml";
+
+        if (!string.Equals(mainPart.ContentType, docxMainPartContentType, StringComparison.Ordinal))
+        {
+            throw new WordDocumentException(
+                "Only non-macro-enabled DOCX main document parts are supported.");
+        }
+
+        return mainPart.Document?.Body
+            ?? throw new WordDocumentException("The DOCX package has no main document body.");
     }
 
     private static OpenSettings CreateOpenSettings() =>
@@ -440,6 +463,7 @@ public sealed class WordDocumentService
     private static void ValidateWithOpenXmlSdk(string path)
     {
         using var document = WordprocessingDocument.Open(path, false, CreateOpenSettings());
+        _ = GetDocxMainBody(document);
         var errors = new OpenXmlValidator().Validate(document).Take(10).ToArray();
         if (errors.Length > 0)
         {
