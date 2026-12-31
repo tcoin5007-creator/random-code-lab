@@ -1,6 +1,6 @@
 # Excel Data Validation — Bounded XLSX Capability
 
-**Status:** bounded implementation with package-level round-trip and adversarial-input tests. The service stores SpreadsheetML validation definitions; it does not provide a worksheet UI that enforces user entry at edit time.
+**Status:** VERIFIED for the bounded PR #22 package-level contract by exact-head CI and executable round-trip/negative tests. The service stores SpreadsheetML validation definitions; it does not provide a worksheet UI that enforces user entry at edit time.
 
 ## Supported validation types
 - List: formula/reference-backed drop-down validation.
