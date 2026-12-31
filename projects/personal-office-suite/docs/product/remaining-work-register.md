@@ -1,6 +1,6 @@
 # Personal Office Suite — Remaining Work Register and Release Gates
 
-**Baseline commit:** `68221da13e44f272537db3d3b0e4fe7aae02a338` (initial Excel package engine merged).
+**Baseline commit:** `8b34993501277979325a96fca5d8e430575e0d69` (signed local plugin package manager merged; includes Word rich and Excel calculation milestones).
 **Current target:** self-hostable, local-first six-engine productivity suite with separately installable, permissioned extensions.
 **Rule:** a task is not complete because documentation, a DTO, a mock screen, a partial package writer, or a successful compile exists. It is complete only when implementation, positive/negative tests, compatibility evidence, documentation and release checks are attached.
 
@@ -10,11 +10,12 @@
 |---|---|---|
 | Repository isolation | Initial project confined to `projects/personal-office-suite/` plus dedicated Actions workflows | Every future PR must pass the changed-path gate |
 | Shared .NET/API core | .NET 10 host, engine registry, health/status/discovery routes; API smoke and contract checks have passed on recorded runs | No production auth, database, document store, tenancy, rate limits, audit, or deployment yet |
-| Word basic DOCX | Initial create/read/append/validate CLI and bounded DOCX package checks passed | Text-first subset only; not general DOCX preservation or Word parity |
-| Word rich DOCX | Separate rich implementation branch/PR under active repair and validation | Must not merge until compilation, OpenXmlValidator, round-trip, preservation, extended tests and rendered smoke all pass |
-| Excel initial XLSX | PR #7 merged to `main`; build and executable XLSX checks passed on exact PR head | Only create workbook, one sheet, literal cell values, Boolean values, formula-string persistence, package validation; no calculation |
+| Word basic DOCX and CLI | PR #5 merged; controlled create/read/append/validate workflow and package-safety guards passed | Basic text workflow only; no general DOCX preservation or Word parity |
+| Word rich DOCX | PR #10 merged; exact-head build, CLI, OpenXmlValidator, controlled rich mutation/preservation and LibreOffice PDF render smoke passed | Rich DOCX subset only. No full editor, advanced pagination, full field/reference model, arbitrary package preservation or Microsoft Word rendering parity |
+| Excel initial XLSX package | PR #7 merged; workbook/worksheet and literal text, numeric and Boolean cell round-trip plus package validation passed | Does not establish complete workbook semantics or UI |
+| Excel bounded formula kernel | PR #11 merged; parser/AST, typed values, operators, references/ranges, dependency/cycle handling, starter function subset and cached-result persistence implemented and tested | Not full Excel semantics: date/time system, full coercion/locale, cross-sheet/defined-name/structured refs, dynamic arrays, volatile/iterative calculation, complete function catalogue and differential conformance remain open |
+| Plugin package manager v1 | PR #15 merged; signed `.posplug` build, RSA-PSS verification, trust store, bounded archive checks, local install/list/uninstall CLI and adversarial lifecycle tests passed on exact PR head | Packages remain InstalledDisabled. No sandboxed runtime, permission enforcement/broker, consent UX, enable/activate, update channel, remote repository or rollback transaction |
 | PowerPoint / Outlook / OneNote / Access | Registered as planned engines | No executable product implementation yet |
-| Plugin system | Architecture direction is documented | No validated runtime, installer, package signer, permissions UI, sandbox or rollback-ready release |
 
 ## 2. Release-level definition of done
 
@@ -34,7 +35,8 @@ A release candidate is blocked unless all applicable gates below are satisfied:
 ## 3. Word Engine backlog
 
 ### WRD-001 — document lifecycle
-- [ ] Rich DOCX branch: fix every compiler/schema/test/rendering defect; rebase its work on current `main` without copying unrelated changes.
+- [x] Rich DOCX first delivery slice: PR #10 merged after exact-head CI and controlled render/preservation fixtures passed.
+- [ ] Expand beyond the rich delivery slice: close remaining Word model/layout/preservation gaps and add additional format/reference-application fixtures.
 - [ ] Add stable document model with blocks, inline runs, sections and explicit unknown-content nodes.
 - [ ] Save/Save As, file locking, crash-safe temp-file replacement, backups, recovery journal and autosave policies.
 - [ ] Templates, style inheritance, document properties, custom properties, embedded fonts policy.
@@ -78,12 +80,15 @@ A release candidate is blocked unless all applicable gates below are satisfied:
 - [ ] Formula/value distinction and calculation-state correctness; never return formula source as if it were its result.
 
 ### XLS-003 / XLS-004 — calculation engine and function compatibility
-- [ ] Formula tokenizer/parser/AST with operator precedence, references, ranges, strings, sheet-qualified references, names and structured references.
-- [ ] Dependency graph, cycle detection, topological order, dirty propagation, incremental recalculation and deterministic full recalculation.
+- [x] Initial bounded formula tokenizer/parser/AST, operator precedence, scalar A1 references and rectangular same-sheet ranges merged in PR #11.
+- [ ] Expand parser and reference model: sheet-qualified references, workbook/sheet names and structured table references.
+- [x] Initial recursive dependency resolution, evaluation order, cycle reporting and bounded workbook recalculation merged in PR #11.
+- [ ] Extend recursive evaluation to a persistent dependency DAG, dirty propagation, incremental invalidation and performance-tested deterministic scheduling.
 - [ ] Excel error values (#NULL!, #DIV/0!, #VALUE!, #REF!, #NAME?, #NUM!, #N/A, #GETTING_DATA) and exact propagation rules.
 - [ ] Coercion semantics for blanks, text, numbers, Booleans, dates and errors; comparison and locale rules.
 - [ ] Date systems 1900/1904, serial 60 compatibility behavior, time fractions, leap-year and timezone boundaries.
-- [ ] Initial deterministic function families: arithmetic/aggregate, logical, text, lookup/reference, math/trig, date/time, statistical and information.
+- [x] Initial deterministic arithmetic, aggregate, logical, math, text and information function subset merged in PR #11.
+- [ ] Expand lookup/reference, trig, date/time, statistical and financial function families with per-function compatibility fixtures.
 - [ ] Function registry data schema: function ID, min/max args, argument coercion, volatility, array behavior, compatibility version and test vectors.
 - [ ] Volatile functions and iterative calculation remain opt-in, bounded and deterministic where possible.
 - [ ] Dynamic arrays, spill ranges, LET/LAMBDA, implicit intersection and structured references only after baseline grammar and semantics are stable.
@@ -181,20 +186,22 @@ A release candidate is blocked unless all applicable gates below are satisfied:
 ## 10. Plugin and extension runtime backlog
 
 ### Package contract
-- [ ] Versioned manifest schema (plugin ID, version, publisher, engine compatibility, entry points, permissions, dependencies, artifacts, hashes, signature and license).
-- [ ] Package format and deterministic archive layout; canonical hashing, size limits and ZIP traversal/duplicate-entry protection.
-- [ ] Signature verification and trust roots; unsigned/untrusted plugins disabled by default.
-- [ ] Dependency resolution with semantic-version constraints, conflict explanation and lockfile.
+- [x] Strict manifest v1 for plugin ID, version, publisher, host API compatibility, runtime declaration, entrypoint, allowlisted capabilities, permission requests and dependencies.
+- [x] Versioned .posplug ZIP layout; canonical SHA-256 digest, RSA-PSS-SHA256 signature, archive limits, traversal/duplicate/symlink/decompression safeguards.
+- [x] Offline key generation and administrator-supplied public-key trust store; unknown or invalid signatures rejected.
+- [ ] Add license metadata, engine compatibility declarations, artifact inventory and manifest schema migration policy.
+- [ ] Expand dependency resolution beyond exact installed version / wildcard; add SemVer range constraints, conflict explanation and lockfile.
 
 ### Installation lifecycle
-- [ ] Discover, inspect, preview requested permissions, install, enable, disable, update, rollback and uninstall.
-- [ ] Atomic staging, integrity verification, migration transaction, health check and rollback on activation failure.
+- [x] CLI inspect, install, list and uninstall operations for a local package store; all installed entries are recorded as InstalledDisabled.
+- [x] Install uses an immutable verified package snapshot, bounded staging extraction and atomic directory promotion; duplicate version installs are rejected.
+- [ ] Permission-preview/consent UI, enable/disable/activation lifecycle, update and rollback transaction.
 - [ ] User, workspace and system install scopes with explicit admin policy.
-- [ ] Offline bundle installation; no silent external downloads or execution during package inspection.
+- [ ] Offline bundle installation UX, progress, cancellation/recovery reporting and no silent external downloads.
 
 ### Execution/security
-- [ ] Capability-based permissions (filesystem scopes, network hosts, engine APIs, notifications, clipboard, processes) with least privilege.
-- [ ] Isolated process/WASM runtime, resource quotas, timeouts, cancellation, IPC schema validation and output sanitization.
+- [x] Manifest permission/capability vocabulary and requested scopes are validated; overbroad filesystem scopes are rejected. This is validation only, not runtime enforcement.
+- [ ] Brokered permission enforcement, user consent, isolated process/WASM runtime, resource quotas, timeouts, cancellation, IPC schema validation and output sanitization.
 - [ ] Permission revocation, secret isolation, audit events, plugin crash containment and kill switch.
 - [ ] Compatibility negotiation, API deprecation, safe mode and extension disable recovery.
 - [ ] Plugin SDK, template, local test harness, sample plugin, signing instructions and compatibility tests.
@@ -203,7 +210,8 @@ A release candidate is blocked unless all applicable gates below are satisfied:
 - [ ] Signed plugin repository metadata, release channel, immutable version artifacts and checksums.
 - [ ] Install UI and CLI commands; progress, logs, consent prompt, cancellation and rollback status.
 - [ ] Clean install/upgrade/downgrade/uninstall tests on supported Windows/Linux/macOS profiles.
-- [ ] No plugin is labeled install-ready until package signature, manifest validation, sandbox, permissions, lifecycle and rollback tests pass.
+- [x] Signed local package creation, manifest/signature validation, disabled-by-default install/list/uninstall and CLI E2E are verified on PR #15.
+- [ ] No plugin is labeled execution-ready until sandbox, runtime permission enforcement, lifecycle, update/rollback and escape tests pass.
 
 ## 11. Desktop shell, installer and self-hosting backlog
 
@@ -238,11 +246,11 @@ Each pass must identify reviewer, exact commit SHA, test run URL, result and ope
 |---|---|---|
 | Foundation and shared .NET API | PR #5 merged; API health/status/discovery, engine registry, contract and smoke checks run successfully on the current main lineage | No production authentication, database, object store, tenant security or deployment profile yet |
 | Word text slice + CLI | PR #5 merged and tested | Basic controlled DOCX text workflow only |
-| Word rich DOCX authoring | PR #10 merged after exact-head compilation, CLI, Open XML validation, custom-part preservation, rich mutation tests and LibreOffice render smoke | Not full Word; advanced layout, lists, objects, references, review UI, proofing, collaboration, accessibility, legacy formats and Microsoft Word fidelity remain open |
-| Excel XLSX package slice | PR #7 merged and tested | Base workbook/cell I/O; no full worksheet model or UI |
-| Excel calculation kernel | PR #11 merged; exact-head build, formula/package tests, .NET contract/API checks, repo validation and PR event checks succeeded | Bounded parser/function subset only; full Excel semantics and differential conformance remain open |
-| Delivery register | PR #13 open on the current-main base | Governance document only, not product implementation |
-| Plugin package verifier/store/CLI | PR #14 open; build, signature/security suite and full CLI keygen → pack → inspect → install → list → uninstall E2E passed on the code head; .NET API/contract and repository validation workflows passed | Installed packages remain disabled. Runtime/sandbox, capability broker, consent/enforcement, updates, rollback, remote repository and activation remain open |
+| Word rich DOCX authoring | PR #10 merged; exact-head Word workflow passed on the transplanted source branch and PR #15 exact head passed the full Word workflow | Not full Word; advanced layout, multilevel lists, objects, full reference model, editor/review UX, proofing, collaboration, accessibility, legacy formats and Microsoft Word fidelity remain open |
+| Excel XLSX package slice | PR #7 merged and tested | Workbook/cell package base; rich styles, tables, filters, charts, pivots, import/export and UI remain open |
+| Excel calculation kernel | PR #11 merged; parser/formula/package security and .NET/API/contract/repository checks passed on the current-main transplant | Bounded parser/function subset only; date/time, full coercion/locale, cross-sheet refs, named/structured refs, dynamic arrays, volatile/iterative behavior and differential conformance remain open |
+| Delivery register | PR #13 merged; this register is refreshed after PR #15 | Governance artifact only; it does not mark open product capabilities complete |
+| Plugin package manager v1 | PR #15 merged; exact-head plugin build, signature/security/lifecycle suite, full CLI keygen → pack → inspect → install → list → uninstall E2E, API/contract, repository validator, Word regression and existing Python tests passed | Packages remain InstalledDisabled; runtime/sandbox, permission enforcement, consent, update/rollback, remote repository, activation and cross-platform clean-install tests remain open |
 | PowerPoint / Outlook / OneNote / Access | Registered as planned engines | No executable engine yet |
 
 Useful merged PRs:
@@ -251,9 +259,9 @@ Useful merged PRs:
 - [PR #10 — rich Word DOCX engine](https://github.com/tcoin5007-creator/random-code-lab/pull/10)
 - [PR #11 — bounded Excel formula calculation kernel](https://github.com/tcoin5007-creator/random-code-lab/pull/11)
 - [PR #13 — current delivery register](https://github.com/tcoin5007-creator/random-code-lab/pull/13)
-- [PR #14 — signed plugin package manager](https://github.com/tcoin5007-creator/random-code-lab/pull/14)
+- [PR #15 — signed plugin package manager v1](https://github.com/tcoin5007-creator/random-code-lab/pull/15)
 
-A feature is promoted only when its exact current PR head passes the relevant workflow set; successful historical source-branch CI is evidence, not a substitute for new-head verification.
+A feature is promoted only when its exact current PR head passes the relevant workflow set; successful historical source-branch CI is evidence, not a substitute for new-head verification. PR #15 exact-head evidence: [plugin lifecycle/security CI](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53020254060), [.NET API/contracts](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53020254054), [repository boundary/catalog](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53020254025), [Word regression/render smoke](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53020254142), and [parent-project Python test matrix](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53020254017).
 
 ## 14. Explicit non-claims
 
@@ -261,5 +269,5 @@ A feature is promoted only when its exact current PR head passes the relevant wo
 - LibreOffice rendering checks are regression evidence for LibreOffice, not proof of Microsoft Word/Excel/PowerPoint rendering parity.
 - Formula text persistence is not formula calculation.
 - A registered engine is not a complete application.
-- A documented plugin architecture is not an installable/sandboxed plugin system.
+- A signed package manager can build, verify and locally install a plugin package, but does not constitute a sandboxed execution runtime. The current release deliberately keeps installed plugins disabled.
 - A green workflow is not sufficient without reviewing its test coverage and artifacts.
