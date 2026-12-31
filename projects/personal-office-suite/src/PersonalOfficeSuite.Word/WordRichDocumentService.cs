@@ -1672,16 +1672,20 @@ public sealed class WordRichDocumentService
         runProperties.Append(new Color { Val = color });
         runProperties.Append(new FontSize { Val = fontSizeHalfPoints.ToString(CultureInfo.InvariantCulture) });
 
-        var paragraphProperties = new ParagraphProperties(
-            new SpacingBetweenLines
-            {
-                Before = before.ToString(CultureInfo.InvariantCulture),
-                After = after.ToString(CultureInfo.InvariantCulture)
-            });
-
+        var paragraphProperties = new ParagraphProperties();
         if (outlineLevel.HasValue)
         {
             paragraphProperties.Append(new KeepNext());
+        }
+
+        paragraphProperties.Append(new SpacingBetweenLines
+        {
+            Before = before.ToString(CultureInfo.InvariantCulture),
+            After = after.ToString(CultureInfo.InvariantCulture)
+        });
+
+        if (outlineLevel.HasValue)
+        {
             paragraphProperties.Append(new OutlineLevel { Val = outlineLevel.Value });
         }
 
