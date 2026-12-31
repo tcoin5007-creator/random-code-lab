@@ -112,6 +112,34 @@ try
     await store.UninstallAsync("com.example.sample", "1.2.0");
     Require((await store.ListInstalledAsync()).Count == 0, "Uninstall must remove only the isolated plugin package directory.");
 
+    var sourceDirectory = Path.Combine(root, "source-plugin");
+    Directory.CreateDirectory(Path.Combine(sourceDirectory, "payload"));
+    await File.WriteAllTextAsync(
+        Path.Combine(sourceDirectory, "manifest.json"),
+        JsonSerializer.Serialize(CreateManifest(pluginId: "com.example.built"), PluginJsonOptions()));
+    await File.WriteAllTextAsync(
+        Path.Combine(sourceDirectory, "payload", "Example.Plugin.dll"),
+        "built-plugin-payload");
+    var builtPackagePath = Path.Combine(root, "built.posplug");
+    var builder = new PluginPackageBuilder(verifier);
+    var builtInspection = await builder.BuildAsync(
+        sourceDirectory,
+        builtPackagePath,
+        keyId,
+        signingKey);
+    Require(File.Exists(builtPackagePath), "Package builder must create the signed output archive.");
+    Require(builtInspection.Manifest.PluginId == "com.example.built", "Builder must preserve and verify source manifest identity.");
+    Require(builtInspection.PayloadFiles.Contains("payload/Example.Plugin.dll"), "Builder must package its payload tree.");
+    var builtInstallReceipt = await store.InstallAsync(builtPackagePath);
+    Require(
+        builtInstallReceipt.State == PluginInstallState.InstalledDisabled,
+        "Packages created by the builder must install in the disabled-by-default state.");
+    await store.UninstallAsync("com.example.built", "1.2.0");
+
+    await ExpectPluginException(
+        () => builder.BuildAsync(sourceDirectory, builtPackagePath, keyId, signingKey),
+        "Package builder must not overwrite an existing destination package.");
+
     var tamperedPath = Path.Combine(root, "tampered.posplug");
     File.Copy(packagePath, tamperedPath);
     using (var archive = ZipFile.Open(tamperedPath, ZipArchiveMode.Update))
