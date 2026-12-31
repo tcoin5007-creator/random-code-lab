@@ -5,11 +5,8 @@ TestResults/
 *.trx
 
 # Generated local documents and visual-regression artifacts
+# Keep golden document and image fixtures eligible for version control.
 artifacts/
-*.docx
-*.docm
-*.pdf
-*.png
 
 # IDE and user-local state
 .vs/
