@@ -303,7 +303,7 @@ public sealed class WordRichDocumentService
             var nextId = NextRevisionId(mainPart.Document);
             var insertion = new InsertedRun
             {
-                Id = nextId,
+                Id = nextId.ToString(CultureInfo.InvariantCulture),
                 Author = string.IsNullOrWhiteSpace(author) ? "Personal Office Suite" : author,
                 Date = (timestamp ?? DateTimeOffset.UtcNow).UtcDateTime
             };
@@ -312,6 +312,16 @@ public sealed class WordRichDocumentService
                 Space = SpaceProcessingModeValues.Preserve
             }));
             paragraph.Append(insertion);
+
+            var settingsPart = mainPart.DocumentSettingsPart
+                ?? mainPart.AddNewPart<DocumentSettingsPart>();
+            settingsPart.Settings ??= new Settings();
+            if (settingsPart.Settings.GetFirstChild<TrackRevisions>() is null)
+            {
+                settingsPart.Settings.Append(new TrackRevisions());
+            }
+            settingsPart.Settings.Save();
+
             mainPart.Document.Save();
         });
     }
@@ -380,14 +390,18 @@ public sealed class WordRichDocumentService
             {
                 var parent = deletion.Parent;
                 if (parent is null) continue;
+
                 foreach (var child in deletion.ChildElements.ToList())
                 {
-                    if (child is Run run)
+                    if (child is Run deletedContent)
                     {
-                        var replacement = (Run)run.CloneNode(true);
+                        var replacement = (Run)deletedContent.CloneNode(true);
                         foreach (var deletedText in replacement.Descendants<DeletedText>().ToList())
                         {
-                            var text = new Text(deletedText.Text) { Space = deletedText.Space };
+                            var text = new Text(deletedText.Text)
+                            {
+                                Space = deletedText.Space
+                            };
                             deletedText.InsertAfterSelf(text);
                             deletedText.Remove();
                         }
@@ -395,9 +409,11 @@ public sealed class WordRichDocumentService
                     }
                     else
                     {
-                        parent.InsertBefore(child.CloneNode(true), deletion);
+                        throw new WordDocumentException(
+                            "Rejecting this revision requires unsupported deleted-run content; the original document was retained.");
                     }
                 }
+
                 deletion.Remove();
                 changed++;
             }
@@ -636,6 +652,7 @@ public sealed class WordRichDocumentService
         MutateSafely(documentPath, "The note could not be added.", document =>
         {
             var mainPart = GetMainPart(document);
+            EnsureBuiltInStyles(mainPart);
             var paragraph = mainPart.Document!.Body!.Descendants<Paragraph>().FirstOrDefault()
                 ?? throw new WordDocumentException("The document contains no paragraph for the note.");
 
