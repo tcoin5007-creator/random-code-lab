@@ -270,6 +270,61 @@ try
     Require(service.Validate(structurePath).Count == 0,
         "Workbook structure lifecycle operations must preserve Open XML validity.");
     Console.WriteLine("PASS: worksheet add/rename/move/visibility/delete, formula dependency guard and atomic failure preservation.");
+
+    var stylePath = Path.Combine(root, "styles.xlsx");
+    service.Create(stylePath, "Report");
+    service.SetNumber(stylePath, "Report", "B1", 1234.5);
+    service.SetNumber(stylePath, "Report", "B2", 2000);
+    service.SetNumber(stylePath, "Report", "B3", 3000);
+    var styleService = new ExcelCellStyleService();
+    var styleDefinition = new ExcelCellStyleDefinition(
+        FontName: "Arial",
+        FontSizePoints: 12,
+        Bold: true,
+        FontColorArgb: "FF112233",
+        FillColorArgb: "FFFFCC00",
+        BorderStyle: ExcelBorderStyle.Thin,
+        BorderColorArgb: "FF445566",
+        HorizontalAlignment: ExcelCellHorizontalAlignment.Center,
+        VerticalAlignment: ExcelCellVerticalAlignment.Center,
+        WrapText: true,
+        NumberFormatCode: "#,##0.00");
+    var styled = styleService.ApplyStyle(stylePath, "Report", "B1:B3", styleDefinition);
+    Require(styled.CellsUpdated == 3, "Style range operation must assign a style to exactly three cells.");
+    Require(styled.NumberFormatId >= 164, "Custom number format must use a custom format ID.");
+    var styleInfo = styleService.InspectStyles(stylePath, "Report", "B1").Single();
+    Require(styleInfo.Bold, "Cell style must preserve bold font.");
+    Require(styleInfo.FontName == "Arial", "Cell style must preserve font name.");
+    Require(styleInfo.FontSize == "12", "Cell style must preserve font size.");
+    Require(styleInfo.FontColorArgb == "FF112233", "Cell style must preserve font color.");
+    Require(styleInfo.FillColorArgb == "FFFFCC00", "Cell style must preserve solid fill color.");
+    Require(styleInfo.LeftBorderStyle == "Thin", "Cell style must preserve border style.");
+    Require(styleInfo.NumberFormatId == styled.NumberFormatId, "Cell style must retain custom number format.");
+    Require(styleInfo.HorizontalAlignment == "Center", "Cell style must preserve horizontal alignment.");
+    Require(styleInfo.VerticalAlignment == "Center", "Cell style must preserve vertical alignment.");
+    Require(styleInfo.WrapText, "Cell style must enable text wrapping.");
+
+    var duplicateStyle = styleService.ApplyStyle(stylePath, "Report", "B2", styleDefinition);
+    Require(
+        duplicateStyle.StyleIndex == styled.StyleIndex,
+        "Identical cell style definitions must reuse the existing style index.");
+    Require(service.Validate(stylePath).Count == 0, "Styled XLSX workbook must pass OpenXmlValidator.");
+
+    var beforeInvalidStyle = HashFile(stylePath);
+    ExpectExcelException(
+        () => styleService.ApplyStyle(stylePath, "Report", "A1:XFD1048576", styleDefinition),
+        "Cell style operations must reject ranges exceeding the configured 100,000-cell limit.");
+    ExpectExcelException(
+        () => styleService.ApplyStyle(
+            stylePath,
+            "Report",
+            "A1",
+            new ExcelCellStyleDefinition(FillColorArgb: "NOT-A-COLOR")),
+        "Invalid style colors must be rejected.");
+    Require(
+        HashFile(stylePath).SequenceEqual(beforeInvalidStyle),
+        "Rejected style operations must leave the original workbook unchanged.");
+    Console.WriteLine("PASS: cell style/number format deduplication, range formatting and invalid-style atomicity.");
 }
 finally
 {
