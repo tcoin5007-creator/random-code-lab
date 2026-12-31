@@ -5,6 +5,7 @@ using A = DocumentFormat.OpenXml.Drawing;
 using DW = DocumentFormat.OpenXml.Drawing.Wordprocessing;
 using PIC = DocumentFormat.OpenXml.Drawing.Pictures;
 using DocumentFormat.OpenXml.Packaging;
+using DocumentFormat.OpenXml.Validation;
 using DocumentFormat.OpenXml.Wordprocessing;
 
 namespace PersonalOfficeSuite.Word;
@@ -94,12 +95,22 @@ public sealed class WordRichDocumentService
                 SetDocumentProperties(document, definition);
             }
 
-            var errors = packageGuard.ValidatePackage(temporaryPath);
-            if (errors.Count > 0)
+            using (var validationDocument = WordprocessingDocument.Open(temporaryPath, false))
             {
-                throw new WordDocumentException(
-                    "The generated rich DOCX failed Open XML validation: "
-                    + string.Join(" | ", errors.Take(10)));
+                var validationErrors = new OpenXmlValidator()
+                    .Validate(validationDocument)
+                    .Take(10)
+                    .ToArray();
+
+                if (validationErrors.Length > 0)
+                {
+                    throw new WordDocumentException(
+                        "The generated rich DOCX failed Open XML validation: "
+                        + string.Join(
+                            " | ",
+                            validationErrors.Select(error =>
+                                $"{error.Path?.XPath}: {error.Description}")));
+                }
             }
 
             packageGuard.ReadParagraphs(temporaryPath);
