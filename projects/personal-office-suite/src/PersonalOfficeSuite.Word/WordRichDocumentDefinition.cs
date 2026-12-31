@@ -83,4 +83,8 @@ public sealed record WordDocumentInspection(
     int BookmarkCount,
     int CommentCount,
     int FootnoteCount,
-    int EndnoteCount);
+    int EndnoteCount,
+    int ImageCount,
+    int HeaderPartCount,
+    int FooterPartCount,
+    bool HasTableOfContents);
