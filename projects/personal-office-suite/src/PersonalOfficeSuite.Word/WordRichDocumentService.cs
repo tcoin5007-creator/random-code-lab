@@ -150,8 +150,13 @@ public sealed class WordRichDocumentService
                 mainPart.Document.Descendants<Hyperlink>().Count(),
                 mainPart.Document.Descendants<BookmarkStart>().Count(),
                 mainPart.WordprocessingCommentsPart?.Comments?.Elements<Comment>().Count() ?? 0,
-                mainPart.FootnotesPart?.Footnotes?.Elements<Footnote>().Count(note => note.Id?.Value > 0) ?? 0,
-                mainPart.EndnotesPart?.Endnotes?.Elements<Endnote>().Count(note => note.Id?.Value > 0) ?? 0);
+                mainPart.FootnotesPart?.Footnotes?.Elements<Footnote>().Count(note => note.Id?.Value is > 0) ?? 0,
+                mainPart.EndnotesPart?.Endnotes?.Elements<Endnote>().Count(note => note.Id?.Value is > 0) ?? 0,
+                mainPart.ImageParts.Count(),
+                mainPart.HeaderParts.Count(),
+                mainPart.FooterParts.Count(),
+                mainPart.Document.Descendants<FieldCode>().Any(field =>
+                    field.Text.Contains("TOC", StringComparison.OrdinalIgnoreCase)));
         }
         catch (WordDocumentException)
         {
