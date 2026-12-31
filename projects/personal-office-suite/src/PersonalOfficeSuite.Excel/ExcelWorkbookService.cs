@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.IO.Compression;
+using System.Text;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Spreadsheet;
@@ -94,16 +96,159 @@ public sealed class ExcelWorkbookService
 
     public void SetFormula(string path, string worksheetName, string cellReference, string formula)
     {
-        if (string.IsNullOrWhiteSpace(formula) || formula.Length > 8192 ||
-            formula[0] == '=' || formula.Any(char.IsControl))
-            throw new ExcelWorkbookException("Formula must be non-empty, bounded, and omit the leading '='.");
+        if (string.IsNullOrWhiteSpace(formula) || formula.Length > 8193 || formula.Any(char.IsControl))
+            throw new ExcelWorkbookException("Formula must be non-empty and bounded to 8,192 expression characters.");
+        var normalizedFormula = formula.Trim();
+        if (normalizedFormula.StartsWith("=", StringComparison.Ordinal))
+            normalizedFormula = normalizedFormula[1..].TrimStart();
+        if (normalizedFormula.Length is < 1 or > 8192)
+            throw new ExcelWorkbookException("Formula expression must contain 1–8,192 characters after the optional leading '='.");
         Mutate(path, worksheetName, cellReference, cell =>
         {
             cell.DataType = null;
             cell.InlineString = null;
             cell.CellValue = null;
-            cell.CellFormula = new CellFormula(formula);
+            cell.CellFormula = new CellFormula(normalizedFormula);
         });
+    }
+
+    public ExcelRecalculationSummary RecalculateWorksheet(string path, string worksheetName)
+    {
+        var fullPath = NormalizeExisting(path);
+        ValidateWorksheetName(worksheetName);
+        var temporary = TemporaryPath(fullPath);
+        try
+        {
+            File.Copy(fullPath, temporary);
+            ExcelCalculationResult calculation;
+            int formulaCount;
+
+            using (var document = SpreadsheetDocument.Open(temporary, true))
+            {
+                var workbookPart = document.WorkbookPart
+                    ?? throw new ExcelWorkbookException("Workbook part is missing.");
+                var workbook = workbookPart.Workbook
+                    ?? throw new ExcelWorkbookException("Workbook XML is missing.");
+                var sheet = workbook.Sheets?.Elements<Sheet>()
+                    .SingleOrDefault(item => string.Equals(item.Name?.Value, worksheetName, StringComparison.Ordinal))
+                    ?? throw new ExcelWorkbookException("Worksheet was not found.");
+                var worksheetPart = (WorksheetPart)workbookPart.GetPartById(sheet.Id!);
+                var worksheet = worksheetPart.Worksheet
+                    ?? throw new ExcelWorkbookException("Worksheet XML is missing.");
+                var cells = worksheet.GetFirstChild<SheetData>()?.Elements<Row>()
+                    .SelectMany(row => row.Elements<Cell>()).ToArray() ?? [];
+
+                var literals = new Dictionary<string, ExcelValue>(StringComparer.OrdinalIgnoreCase);
+                var formulas = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var cell in cells)
+                {
+                    var reference = cell.CellReference?.Value;
+                    if (string.IsNullOrWhiteSpace(reference)) continue;
+
+                    if (cell.CellFormula is not null)
+                    {
+                        formulas[reference] = cell.CellFormula.Text ?? string.Empty;
+                    }
+                    else
+                    {
+                        literals[reference] = ReadCellValue(cell, workbookPart);
+                    }
+                }
+
+                formulaCount = formulas.Count;
+                var engine = new ExcelFormulaEngine();
+                calculation = engine.CalculateWorkbook(literals, formulas);
+
+                foreach (var pair in formulas)
+                {
+                    var cell = cells.SingleOrDefault(item =>
+                        string.Equals(item.CellReference?.Value, pair.Key, StringComparison.OrdinalIgnoreCase));
+                    if (cell is null) continue;
+
+                    var calculated = calculation.Values.TryGetValue(pair.Key, out var value)
+                        ? value
+                        : ExcelValue.Error("#VALUE!");
+                    cell.InlineString = null;
+                    cell.CellValue = calculated.Kind switch
+                    {
+                        ExcelValueKind.Number => new CellValue(calculated.Number.ToString("G17", CultureInfo.InvariantCulture)),
+                        ExcelValueKind.Text => new CellValue(calculated.Text ?? string.Empty),
+                        ExcelValueKind.Boolean => new CellValue(calculated.Boolean ? "1" : "0"),
+                        ExcelValueKind.Error => new CellValue(calculated.ErrorCode),
+                        _ => null
+                    };
+                    cell.DataType = calculated.Kind switch
+                    {
+                        ExcelValueKind.Text => CellValues.String,
+                        ExcelValueKind.Boolean => CellValues.Boolean,
+                        ExcelValueKind.Error => CellValues.Error,
+                        _ => null
+                    };
+                }
+
+                worksheet.Save();
+            }
+
+            var validationErrors = Validate(temporary);
+            if (validationErrors.Count > 0)
+            {
+                throw new ExcelWorkbookException(
+                    "Recalculated workbook failed Open XML validation: "
+                    + string.Join(" | ", validationErrors.Take(10)));
+            }
+
+            File.Move(temporary, fullPath, true);
+            var errorCount = calculation.Values.Values.Count(value => value.IsError);
+            return new ExcelRecalculationSummary(
+                formulaCount,
+                errorCount,
+                calculation.CircularReferences,
+                calculation.EvaluationOrder);
+        }
+        catch (ExcelWorkbookException) { throw; }
+        catch (ExcelFormulaException ex)
+        {
+            throw new ExcelWorkbookException("Formula parsing or calculation failed; the original workbook was not replaced.", ex);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OpenXmlPackageException or InvalidOperationException)
+        {
+            throw new ExcelWorkbookException("Worksheet recalculation failed; the original workbook was not replaced.", ex);
+        }
+        finally { TryDelete(temporary); }
+    }
+
+    private static ExcelValue ReadCellValue(Cell cell, WorkbookPart workbookPart)
+    {
+        var raw = cell.CellValue?.Text;
+        var dataType = cell.DataType?.Value;
+        if (dataType == CellValues.InlineString)
+            return ExcelValue.FromText(cell.InlineString?.InnerText ?? string.Empty);
+        if (dataType == CellValues.SharedString)
+            return ReadSharedString(raw, workbookPart);
+        if (dataType == CellValues.String)
+            return ExcelValue.FromText(raw ?? string.Empty);
+        if (dataType == CellValues.Boolean)
+            return ExcelValue.FromBoolean(raw is "1" or "true" or "TRUE");
+        if (dataType == CellValues.Error)
+            return ExcelValue.Error(raw ?? "#VALUE!");
+
+        return double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
+            && double.IsFinite(number)
+                ? ExcelValue.FromNumber(number)
+                : ExcelValue.Blank;
+    }
+
+    private static ExcelValue ReadSharedString(string? raw, WorkbookPart workbookPart)
+    {
+        if (!int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out var index)
+            || index < 0)
+            return ExcelValue.Error("#VALUE!");
+
+        var sharedStrings = workbookPart.SharedStringTablePart?.SharedStringTable?
+            .Elements<SharedStringItem>().ToArray() ?? [];
+        return index < sharedStrings.Length
+            ? ExcelValue.FromText(sharedStrings[index].InnerText)
+            : ExcelValue.Error("#REF!");
     }
 
     public IReadOnlyList<ExcelCellSnapshot> ReadCells(string path, string worksheetName)
@@ -248,7 +393,87 @@ public sealed class ExcelWorkbookService
         var full = NormalizeDestination(path);
         if (!File.Exists(full)) throw new ExcelWorkbookException("Workbook does not exist.");
         if (new FileInfo(full).Length > MaximumWorkbookBytes) throw new ExcelWorkbookException("Workbook exceeds the 32 MiB input limit.");
+        ValidateArchiveSafety(full);
         return full;
+    }
+
+    private static void ValidateArchiveSafety(string path)
+    {
+        const long maximumExpandedBytes = 128L * 1024 * 1024;
+        const int maximumEntries = 4096;
+        const long maximumXmlPartBytes = 8L * 1024 * 1024;
+        const double maximumCompressionRatio = 200d;
+
+        try
+        {
+            using var archive = ZipFile.OpenRead(path);
+            if (archive.Entries.Count is < 2 or > maximumEntries)
+                throw new ExcelWorkbookException("The XLSX archive has an invalid entry count.");
+
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            long expandedBytes = 0;
+            var hasContentTypes = false;
+            var hasRootRelationships = false;
+            var contentTypes = new StringBuilder();
+
+            foreach (var entry in archive.Entries)
+            {
+                var name = entry.FullName;
+                if (string.IsNullOrWhiteSpace(name) || name.Contains('\\'))
+                    throw new ExcelWorkbookException("The XLSX archive contains an invalid part name.");
+                if (name.StartsWith("/", StringComparison.Ordinal)
+                    || name.StartsWith("\\\\", StringComparison.Ordinal)
+                    || (name.Length >= 2 && char.IsAsciiLetter(name[0]) && name[1] == ':')
+                    || name.Split('/').Any(segment => segment is "." or ".."))
+                    throw new ExcelWorkbookException("The XLSX archive contains an absolute or traversal part path.");
+                if (!names.Add(name))
+                    throw new ExcelWorkbookException("The XLSX archive contains duplicate part names.");
+
+                expandedBytes = checked(expandedBytes + entry.Length);
+                if (expandedBytes > maximumExpandedBytes)
+                    throw new ExcelWorkbookException("The XLSX archive exceeds the 128 MiB expanded-size limit.");
+                if ((name.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)
+                    || name.EndsWith(".rels", StringComparison.OrdinalIgnoreCase))
+                    && entry.Length > maximumXmlPartBytes)
+                    throw new ExcelWorkbookException("An XLSX XML part exceeds the 8 MiB parser limit.");
+
+                if (entry.Length > 4096)
+                {
+                    if (entry.CompressedLength <= 0
+                        || (double)entry.Length / entry.CompressedLength > maximumCompressionRatio)
+                        throw new ExcelWorkbookException("The XLSX archive contains an excessive compression ratio.");
+                }
+
+                if (string.Equals(name, "[Content_Types].xml", StringComparison.Ordinal))
+                {
+                    hasContentTypes = true;
+                    using var stream = entry.Open();
+                    using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: 1024, leaveOpen: false);
+                    contentTypes.Append(reader.ReadToEnd());
+                }
+
+                if (string.Equals(name, "_rels/.rels", StringComparison.Ordinal))
+                    hasRootRelationships = true;
+
+                if (name.Contains("vbaProject", StringComparison.OrdinalIgnoreCase)
+                    || name.EndsWith(".xlsm", StringComparison.OrdinalIgnoreCase))
+                    throw new ExcelWorkbookException("Macro-enabled workbook content is not supported by the XLSX engine.");
+            }
+
+            if (!hasContentTypes || !hasRootRelationships)
+                throw new ExcelWorkbookException("The XLSX package is missing required OPC package parts.");
+            if (contentTypes.ToString().Contains("macroEnabled", StringComparison.OrdinalIgnoreCase)
+                || contentTypes.ToString().Contains("vbaProject", StringComparison.OrdinalIgnoreCase))
+                throw new ExcelWorkbookException("Macro-enabled workbook content types are not supported.");
+        }
+        catch (ExcelWorkbookException)
+        {
+            throw;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or OverflowException)
+        {
+            throw new ExcelWorkbookException("The XLSX ZIP package is malformed or unsafe.", ex);
+        }
     }
 
     private static string TemporaryPath(string path) =>
@@ -263,6 +488,12 @@ public sealed class ExcelWorkbookService
 }
 
 public sealed record ExcelCellSnapshot(string Reference, string Type, string? Formula, string? Value);
+
+public sealed record ExcelRecalculationSummary(
+    int FormulaCount,
+    int ErrorCount,
+    IReadOnlyList<string> CircularReferences,
+    IReadOnlyList<string> EvaluationOrder);
 
 public sealed class ExcelWorkbookException : Exception
 {
