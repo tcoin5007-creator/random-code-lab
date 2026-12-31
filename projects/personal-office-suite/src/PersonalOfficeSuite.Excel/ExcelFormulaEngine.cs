@@ -67,6 +67,8 @@ public sealed class ExcelFormulaEngine
     private const int MaximumFormulaLength = 8192;
     private const int MaximumRangeCells = 100_000;
     private const int MaximumNestingDepth = 128;
+    private const int MaximumFunctionNestingDepth = 64;
+    private const int MaximumFunctionArguments = 255;
 
     public ExcelValue Calculate(
         string formula,
@@ -926,6 +928,7 @@ public sealed class ExcelFormulaEngine
         private int position;
         private Token current;
         private int nestingDepth;
+        private int functionNestingDepth;
 
         public FormulaParser(string formula)
         {
@@ -1036,20 +1039,35 @@ public sealed class ExcelFormulaEngine
                         return new NameExpression();
                     }
 
-                    Advance();
-                    var arguments = new List<FormulaExpression>();
-                    if (current.Type != TokenType.RightParenthesis)
-                    {
-                        while (true)
-                        {
-                            arguments.Add(ParseExpression(0));
-                            if (current.Type != TokenType.Comma) break;
-                            Advance();
-                        }
-                    }
+                    if (functionNestingDepth >= MaximumFunctionNestingDepth)
+                        throw new FormulaParseException(
+                            $"Function nesting exceeds the {MaximumFunctionNestingDepth}-level Excel compatibility limit.");
 
-                    Expect(TokenType.RightParenthesis);
-                    return new FunctionExpression(name, arguments);
+                    functionNestingDepth++;
+                    try
+                    {
+                        Advance();
+                        var arguments = new List<FormulaExpression>();
+                        if (current.Type != TokenType.RightParenthesis)
+                        {
+                            while (true)
+                            {
+                                arguments.Add(ParseExpression(0));
+                                if (arguments.Count > MaximumFunctionArguments)
+                                    throw new FormulaParseException(
+                                        $"A function cannot contain more than {MaximumFunctionArguments} arguments.");
+                                if (current.Type != TokenType.Comma) break;
+                                Advance();
+                            }
+                        }
+
+                        Expect(TokenType.RightParenthesis);
+                        return new FunctionExpression(name, arguments);
+                    }
+                    finally
+                    {
+                        functionNestingDepth--;
+                    }
                 }
                 case TokenType.LeftParenthesis:
                     Advance();
