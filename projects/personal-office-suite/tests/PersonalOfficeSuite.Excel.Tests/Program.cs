@@ -100,6 +100,21 @@ try
     Require(
         engine.Calculate("=#DIV/0!", _ => ExcelValue.Blank).ErrorCode == "#DIV/0!",
         "Spreadsheet error literals must be tokenized as a single error value.");
+    Require(
+        engine.Calculate("=MOD(-3,2)", _ => ExcelValue.Blank).Number == 1,
+        "MOD must return a remainder with the divisor's sign.");
+    Require(
+        engine.Calculate("=MOD(3,-2)", _ => ExcelValue.Blank).Number == -1,
+        "MOD must preserve a negative divisor's sign.");
+    Require(
+        engine.Calculate("=MOD(2,0)", _ => ExcelValue.Blank).ErrorCode == "#DIV/0!",
+        "MOD with a zero divisor must return #DIV/0!.");
+    Require(
+        engine.Calculate("=ROUND(2.5,0)", _ => ExcelValue.Blank).Number == 3,
+        "ROUND must use midpoint-away-from-zero semantics.");
+    Require(
+        engine.Calculate("=ROUND(-2.5,0)", _ => ExcelValue.Blank).Number == -3,
+        "ROUND must handle negative midpoint values consistently.");
 
     var deepFormula = "=" + new string('(', 140) + "1" + new string(')', 140);
     ExpectFormulaException(
