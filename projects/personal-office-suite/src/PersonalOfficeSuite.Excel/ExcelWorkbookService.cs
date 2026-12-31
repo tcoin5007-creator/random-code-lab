@@ -94,15 +94,19 @@ public sealed class ExcelWorkbookService
 
     public void SetFormula(string path, string worksheetName, string cellReference, string formula)
     {
-        if (string.IsNullOrWhiteSpace(formula) || formula.Length > 8192 ||
-            formula[0] == '=' || formula.Any(char.IsControl))
-            throw new ExcelWorkbookException("Formula must be non-empty, bounded, and omit the leading '='.");
+        if (string.IsNullOrWhiteSpace(formula) || formula.Length > 8193 || formula.Any(char.IsControl))
+            throw new ExcelWorkbookException("Formula must be non-empty and bounded to 8,192 expression characters.");
+        var normalizedFormula = formula.Trim();
+        if (normalizedFormula.StartsWith("=", StringComparison.Ordinal))
+            normalizedFormula = normalizedFormula[1..].TrimStart();
+        if (normalizedFormula.Length is < 1 or > 8192)
+            throw new ExcelWorkbookException("Formula expression must contain 1–8,192 characters after the optional leading '='.");
         Mutate(path, worksheetName, cellReference, cell =>
         {
             cell.DataType = null;
             cell.InlineString = null;
             cell.CellValue = null;
-            cell.CellFormula = new CellFormula(formula);
+            cell.CellFormula = new CellFormula(normalizedFormula);
         });
     }
 
