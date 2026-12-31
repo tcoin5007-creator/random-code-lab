@@ -95,6 +95,9 @@ public sealed class ExcelWorkbookStructureService
             var targetPart = workbookPart.GetPartById(targetRelationshipId) as WorksheetPart
                 ?? throw new ExcelWorkbookException("Worksheet relationship is invalid.");
             EnsureNoFormulaReferences(workbookPart, currentName, targetPart, includeTargetSheet: true);
+            if (targetPart.Parts.Any() || targetPart.ExternalRelationships.Any())
+                throw new ExcelWorkbookException(
+                    "Worksheet rename is blocked because the sheet owns related package parts or external relationships.");
             target.Name = newName;
             workbookXml.Save();
         });
@@ -262,6 +265,7 @@ public sealed class ExcelWorkbookStructureService
                 }))
             {
                 _ = GetWorkbookPart(document);
+                EnsureWorkbookView(GetWorkbook(GetWorkbookPart(document)));
                 mutation(document);
             }
 
@@ -309,6 +313,21 @@ public sealed class ExcelWorkbookStructureService
         return sheets.SingleOrDefault(sheet =>
                 string.Equals(sheet.Name?.Value, name, StringComparison.OrdinalIgnoreCase))
             ?? throw new ExcelWorkbookException($"Worksheet '{name}' was not found.");
+    }
+
+    private static void EnsureWorkbookView(Workbook workbook)
+    {
+        var views = workbook.BookViews;
+        if (views is null)
+        {
+            views = new BookViews();
+            var sheets = workbook.GetFirstChild<Sheets>();
+            if (sheets is null) workbook.Append(views);
+            else workbook.InsertBefore(views, sheets);
+        }
+
+        if (!views.Elements<WorkbookView>().Any())
+            views.Append(new WorkbookView { ActiveTab = 0U, FirstSheet = 0U });
     }
 
     private static bool IsVisible(Sheet sheet)
