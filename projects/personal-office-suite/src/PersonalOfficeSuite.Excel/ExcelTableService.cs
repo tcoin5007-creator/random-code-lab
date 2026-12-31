@@ -91,6 +91,11 @@ public sealed class ExcelTableService
                     || string.Equals(table.DisplayName?.Value, tableName, StringComparison.OrdinalIgnoreCase)))
                     throw new ExcelWorkbookException($"Table name '{tableName}' is already in use in this workbook.");
 
+                if (workbook.DefinedNames?.Elements<DefinedName>().Any(definedName =>
+                    string.Equals(definedName.Name?.Value, tableName, StringComparison.OrdinalIgnoreCase)) == true)
+                    throw new ExcelWorkbookException(
+                        $"Table name '{tableName}' conflicts with an existing workbook or worksheet defined name.");
+
                 foreach (var existingPart in existingWorksheetTables)
                 {
                     var existingTable = existingPart.Table
