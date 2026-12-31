@@ -62,6 +62,12 @@ try
     Require(history.Count == 2, "Resource history must contain the two committed versions.");
     Require(history[0].BlobSha256 == first.BlobSha256, "Historical version metadata must remain immutable.");
 
+    var manifest = await store.GetMetadataAsync("workspace-a", "document-1");
+    Require(manifest.ResourceType == "word-document" && manifest.CurrentVersion == 2,
+        "Metadata inspection must return the validated current resource manifest.");
+    Require(manifest.Versions.Count == 2 && manifest.WorkspaceId == "workspace-a",
+        "The manifest must expose workspace-scoped version history without reading blob contents.");
+
     var latest = await store.ReadVersionAsync("workspace-a", "document-1");
     Require(latest.Version.Version == 2, "ReadLatest must select the current version.");
     Require(Encoding.UTF8.GetString(latest.Content) == "version two", "Latest content must round-trip.");
@@ -246,7 +252,7 @@ try
     Require(!Directory.EnumerateFiles(Path.Combine(root, ".staging")).Any(),
         "Cancelled staging writes must remove temporary upload files.");
 
-    Console.WriteLine("PASS: content-addressed blobs, immutable version history and read-after-write round-trip.");
+    Console.WriteLine("PASS: content-addressed blobs, immutable version history, manifest inspection and read-after-write round-trip.");
     Console.WriteLine("PASS: optimistic concurrency, idempotency, workspace isolation and path/input limits.");
     Console.WriteLine("PASS: two concurrent writers using one expected version produce one commit and one conflict.");
     Console.WriteLine("PASS: history limits, immutable resource type, post-version idempotent retries and cancellation cleanup.");
