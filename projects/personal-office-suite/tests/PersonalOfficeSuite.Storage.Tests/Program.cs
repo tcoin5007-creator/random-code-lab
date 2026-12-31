@@ -122,9 +122,81 @@ try
     Require((await concurrentStore.GetVersionsAsync("workspace-a", "shared")).Count == 2,
         "Concurrent updates must not create duplicate or skipped version numbers.");
 
+    var replayAfterNewVersion = await store.PutVersionAsync(
+        "workspace-a", "document-1", "word-document", Stream("version one"),
+        "report.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "user-a", expectedVersion: null, idempotencyKey: "request-create-001");
+    Require(replayAfterNewVersion.Version == 1,
+        "An idempotent retry must resolve to the original version even after later versions have been committed.");
+
+    await ExpectAsync<ResourceStoreException>(
+        () => store.PutVersionAsync(
+            "workspace-a", "document-1", "binary", Stream("wrong type"),
+            "report.bin", "application/octet-stream", "user-a", expectedVersion: 2),
+        "Resource type must not change after the first committed version.");
+
+    var limitedRoot = Path.Combine(root, "history-limit");
+    var limitedStore = new LocalResourceStore(
+        limitedRoot,
+        new LocalResourceStoreOptions(MaximumVersionsPerResource: 1));
+    await limitedStore.PutVersionAsync(
+        "workspace-a", "limited", "binary", Stream("original"),
+        "limited.bin", "application/octet-stream", "user-a", expectedVersion: null);
+    await ExpectAsync<ResourceStoreException>(
+        () => limitedStore.PutVersionAsync(
+            "workspace-a", "limited", "binary", Stream("overflow"),
+            "limited.bin", "application/octet-stream", "user-a", expectedVersion: 1),
+        "Configured resource history limit must reject further versions.");
+    Require((await limitedStore.GetVersionsAsync("workspace-a", "limited")).Count == 1,
+        "Rejected history-limit updates must leave the existing manifest unchanged.");
+
+    var tamperedStore = new LocalResourceStore(Path.Combine(root, "tamper"));
+    var tamperedBytes = Encoding.UTF8.GetBytes("immutable payload");
+    var tamperedVersion = await tamperedStore.PutVersionAsync(
+        "workspace-a", "tamper-me", "binary", new MemoryStream(tamperedBytes),
+        "payload.bin", "application/octet-stream", "user-a", expectedVersion: null);
+    var blobPath = Path.Combine(
+        root, "tamper", "blobs", "sha256",
+        tamperedVersion.BlobSha256[..2], tamperedVersion.BlobSha256);
+    await File.WriteAllTextAsync(blobPath, "altered payload!");
+    await ExpectAsync<ResourceIntegrityException>(
+        () => tamperedStore.ReadVersionAsync("workspace-a", "tamper-me"),
+        "A blob modified after storage must fail SHA-256 verification.");
+
+    var corruptMetadataStore = new LocalResourceStore(Path.Combine(root, "corrupt-metadata"));
+    await corruptMetadataStore.PutVersionAsync(
+        "workspace-a", "bad-manifest", "binary", Stream("valid"),
+        "valid.bin", "application/octet-stream", "user-a", expectedVersion: null);
+    var metadataPath = Path.Combine(
+        root, "corrupt-metadata", "workspaces", "workspace-a",
+        "resources", "bad-manifest", "resource.json");
+    var validMetadata = await File.ReadAllTextAsync(metadataPath);
+    await File.WriteAllTextAsync(metadataPath, validMetadata.Replace(
+        "\"resourceType\": \"binary\"",
+        "\"resourceType\": null",
+        StringComparison.Ordinal));
+    await ExpectAsync<ResourceIntegrityException>(
+        () => corruptMetadataStore.ReadVersionAsync("workspace-a", "bad-manifest"),
+        "Malformed or null resource metadata must fail closed with a storage integrity error.");
+
+    using (var cancelled = new CancellationTokenSource())
+    {
+        cancelled.Cancel();
+        await ExpectAsync<OperationCanceledException>(
+            () => store.PutVersionAsync(
+                "workspace-a", "cancelled", "binary", Stream("never commit"),
+                "cancel.bin", "application/octet-stream", "user-a",
+                expectedVersion: null, cancellationToken: cancelled.Token),
+            "Cancelled writes must propagate cancellation.");
+    }
+    Require(!Directory.EnumerateFiles(Path.Combine(root, ".staging")).Any(),
+        "Cancelled staging writes must remove temporary upload files.");
+
     Console.WriteLine("PASS: content-addressed blobs, immutable version history and read-after-write round-trip.");
     Console.WriteLine("PASS: optimistic concurrency, idempotency, workspace isolation and path/input limits.");
     Console.WriteLine("PASS: two concurrent writers using one expected version produce one commit and one conflict.");
+    Console.WriteLine("PASS: history limits, immutable resource type, post-version idempotent retries and cancellation cleanup.");
+    Console.WriteLine("PASS: tampered blob and malformed metadata are rejected by integrity verification.");
 }
 finally
 {
