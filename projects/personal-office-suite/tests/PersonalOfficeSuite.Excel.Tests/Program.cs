@@ -1,4 +1,6 @@
 using System.IO.Compression;
+using System.Security.Cryptography;
+using DocumentFormat.OpenXml.Packaging;
 using PersonalOfficeSuite.Excel;
 
 static void Require(bool condition, string message)
@@ -19,6 +21,8 @@ static void ExpectFormulaException(Action action, string message)
     catch (ExcelFormulaException) { return; }
     throw new InvalidOperationException(message);
 }
+static byte[] HashFile(string path) => SHA256.HashData(File.ReadAllBytes(path));
+
 
 var root = Path.Combine(Path.GetTempPath(), "pos-excel-tests-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(root);
@@ -174,6 +178,97 @@ try
     ExpectExcelException(() => service.SetText(path, "Data", "A0", "invalid"), "Row zero must be rejected.");
     ExpectExcelException(() => service.Create(Path.Combine(root, "bad.xlsx"), "Bad/Name"), "Invalid worksheet name must be rejected.");
     Console.WriteLine("PASS: XLSX create, literal cell round-trip, formula storage, validation and bounds.");
+
+    var structurePath = Path.Combine(root, "worksheet-structure.xlsx");
+    service.Create(structurePath, "Data");
+    var structure = new ExcelWorkbookStructureService();
+
+    structure.AddWorksheet(structurePath, "Forecast", position: 0);
+    var orderedSheets = structure.ListWorksheets(structurePath);
+    Require(
+        orderedSheets.Select(sheet => sheet.Name).SequenceEqual(["Forecast", "Data"]),
+        "Adding a worksheet at position zero must preserve the requested sheet order.");
+    Require(
+        orderedSheets[0].Position == 0 && orderedSheets[1].Position == 1,
+        "Worksheet inventory must return zero-based positions.");
+    ExpectExcelException(
+        () => structure.AddWorksheet(structurePath, "forecast"),
+        "Worksheet names must be unique case-insensitively.");
+    ExpectExcelException(
+        () => structure.AddWorksheet(structurePath, "Bad:Name"),
+        "Invalid Excel worksheet characters must be rejected.");
+
+    structure.RenameWorksheet(structurePath, "Forecast", "Projection");
+    Require(
+        structure.ListWorksheets(structurePath)[0].Name == "Projection",
+        "Worksheet rename must persist after package close and reopen.");
+
+    structure.MoveWorksheet(structurePath, "Data", newPosition: 0);
+    orderedSheets = structure.ListWorksheets(structurePath);
+    Require(
+        orderedSheets.Select(sheet => sheet.Name).SequenceEqual(["Data", "Projection"]),
+        "Worksheet reorder must persist the new workbook tab order.");
+
+    structure.SetWorksheetVisibility(structurePath, "Data", ExcelWorksheetVisibility.Hidden);
+    var hiddenSheets = structure.ListWorksheets(structurePath);
+    Require(
+        hiddenSheets.Single(sheet => sheet.Name == "Data").State == "Hidden",
+        "Hidden worksheet state must persist.");
+    using (var document = SpreadsheetDocument.Open(structurePath, false))
+    {
+        var workbook = document.WorkbookPart!.Workbook!;
+        var activeTab = workbook.BookViews!.Elements<WorkbookView>().First().ActiveTab!.Value;
+        Require(activeTab == 1U, "Hiding the active worksheet must select the remaining visible worksheet.");
+    }
+
+    structure.SetWorksheetVisibility(structurePath, "Data", ExcelWorksheetVisibility.Visible);
+    structure.SetWorksheetVisibility(structurePath, "Projection", ExcelWorksheetVisibility.VeryHidden);
+    Require(
+        structure.ListWorksheets(structurePath).Single(sheet => sheet.Name == "Projection").State == "VeryHidden",
+        "VeryHidden worksheet state must persist.");
+    structure.SetWorksheetVisibility(structurePath, "Projection", ExcelWorksheetVisibility.Visible);
+
+    service.SetText(structurePath, "Projection", "A1", "Referenced Sheet");
+    service.SetFormula(structurePath, "Data", "B1", "'Projection'!A1");
+    var beforeBlockedRename = HashFile(structurePath);
+    ExpectExcelException(
+        () => structure.RenameWorksheet(structurePath, "Projection", "Forecast2027"),
+        "Renaming a worksheet referenced by a formula must be blocked until formula references can be rewritten safely.");
+    Require(
+        HashFile(structurePath).SequenceEqual(beforeBlockedRename),
+        "A rejected worksheet rename must leave the original workbook bytes unchanged.");
+
+    var beforeBlockedDelete = HashFile(structurePath);
+    ExpectExcelException(
+        () => structure.DeleteWorksheet(structurePath, "Projection"),
+        "Deleting a worksheet referenced by another worksheet formula must be blocked.");
+    Require(
+        HashFile(structurePath).SequenceEqual(beforeBlockedDelete),
+        "A rejected worksheet deletion must leave the original workbook bytes unchanged.");
+
+    service.SetText(structurePath, "Data", "B1", "No longer a reference");
+    structure.DeleteWorksheet(structurePath, "Projection");
+    Require(
+        structure.ListWorksheets(structurePath).Select(sheet => sheet.Name).SequenceEqual(["Data"]),
+        "Deleting an unreferenced worksheet must remove its workbook sheet entry and part.");
+
+    ExpectExcelException(
+        () => structure.SetWorksheetVisibility(structurePath, "Data", ExcelWorksheetVisibility.Hidden),
+        "The final visible worksheet must not be hidden.");
+    var beforeInvalidMove = HashFile(structurePath);
+    ExpectExcelException(
+        () => structure.MoveWorksheet(structurePath, "Data", newPosition: 1),
+        "Moving a worksheet outside the workbook range must be rejected.");
+    Require(
+        HashFile(structurePath).SequenceEqual(beforeInvalidMove),
+        "An invalid worksheet move must leave the original workbook bytes unchanged.");
+
+    ExpectExcelException(
+        () => structure.DeleteWorksheet(structurePath, "Data"),
+        "The final worksheet must not be deleted.");
+    Require(service.Validate(structurePath).Count == 0,
+        "Workbook structure lifecycle operations must preserve Open XML validity.");
+    Console.WriteLine("PASS: worksheet add/rename/move/visibility/delete, formula dependency guard and atomic failure preservation.");
 }
 finally
 {
