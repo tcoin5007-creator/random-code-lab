@@ -495,7 +495,8 @@ try
         Require(tablePart.Table!.AutoFilter is not null, "Native table must include AutoFilter metadata.");
         Require(tablePart.Table.TableColumns!.Elements<TableColumn>().Count() == 3,
             "Native table must persist all three TableColumn definitions.");
-        Require(worksheetPart.Worksheet!.TableParts!.Elements<TablePart>().Count() == 1,
+        var worksheetTableParts = worksheetPart.Worksheet!.Elements<TableParts>().FirstOrDefault();
+        Require(worksheetTableParts?.Elements<TablePart>().Count() == 1,
             "Worksheet must own a table relationship via TableParts.");
     }
 
