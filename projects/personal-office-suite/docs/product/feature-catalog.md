@@ -183,3 +183,15 @@ The first Excel code slice implements only the following bounded package operati
 | XLS-015 | Create/open/validate basic XLSX package | VERIFIED for the bounded XLSX package slice | OpenXmlValidator and round-trip tests |
 
 Not implemented by this slice: formula parsing/evaluation/recalculation, dependency graphs, function library, shared strings, rich cell styles, number formats, tables, filters, conditional formatting, named ranges, charts, pivots, data connections, protection, macros, external links, ODS/CSV import-export, print layout, workbook UI, collaboration and arbitrary-workbook fidelity. Formula text is stored but no cached result is calculated. Existing workbooks with unsupported package features are not covered by a blanket preservation guarantee.
+
+## Excel Engine implementation snapshot — first calculation-kernel slice
+
+These entries describe the formula calculation subset implemented by the separate calculation-kernel branch. They do not complete the full feature groups or establish Microsoft Excel compatibility.
+
+| Feature ID | Implemented subset | Status | Evidence boundary |
+|---|---|---|---|
+| XLS-002 | Formula AST, typed values, cell references and bounded range references; formula results persisted as cached values | IMPLEMENTED pending exact-head CI | ExcelFormulaEngine and worksheet recalculation tests |
+| XLS-003 | Recursive precedent evaluation, dependency extraction, circular detection, parser/dependency limits and a bounded deterministic recalculation path | IMPLEMENTED pending exact-head CI | Formula engine workbook tests |
+| XLS-004 | Explicit initial function subset (aggregate/logical/math/text/information functions listed in calculation-kernel spec) | IMPLEMENTED pending exact-head CI | Per-category tests; differential Excel/LibreOffice corpus remains outstanding |
+
+Not implemented by this slice: full Excel coercion, date/time systems/functions, external and cross-sheet references, defined names, structured references, dynamic arrays/spills, iterative/volatile calculation, full Excel function catalogue, financial/statistical/engineering function families, formula auditing, calculation chain persistence, incremental invalidation graph, workbook-scale performance profile and Microsoft Excel differential conformance. The formula-kernel contract explicitly records these boundaries.
