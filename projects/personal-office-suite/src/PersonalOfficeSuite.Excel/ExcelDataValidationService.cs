@@ -204,10 +204,11 @@ public sealed class ExcelDataValidationService
 
     private static void ValidateDefinition(ExcelDataValidationDefinition definition)
     {
-        if (string.IsNullOrWhiteSpace(definition.Formula1) || NormalizeFormula(definition.Formula1).Length > MaximumFormulaLength)
-            throw new ExcelWorkbookException("Data validation Formula1 is required and must be at most 255 characters.");
-        if (definition.Formula2 is not null && (string.IsNullOrWhiteSpace(definition.Formula2) || NormalizeFormula(definition.Formula2).Length > MaximumFormulaLength))
-            throw new ExcelWorkbookException("Data validation Formula2 must be non-empty and at most 255 characters.");
+        var formula1 = NormalizeFormula(definition.Formula1 ?? string.Empty);
+        if (formula1.Length is < 1 or > MaximumFormulaLength)
+            throw new ExcelWorkbookException("Data validation Formula1 is required and must be 1–255 characters after an optional leading equals sign.");
+        if (definition.Formula2 is not null && NormalizeFormula(definition.Formula2).Length is < 1 or > MaximumFormulaLength)
+            throw new ExcelWorkbookException("Data validation Formula2 must be 1–255 characters after an optional leading equals sign.");
         if (definition.Type is ExcelDataValidationType.List or ExcelDataValidationType.Custom)
         {
             if (definition.Operator is not null || definition.Formula2 is not null)
