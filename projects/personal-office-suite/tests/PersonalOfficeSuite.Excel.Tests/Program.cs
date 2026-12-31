@@ -332,6 +332,7 @@ try
         FontName: "Arial",
         FontSizePoints: 12,
         Bold: true,
+        Underline: true,
         FontColorArgb: "FF112233",
         FillColorArgb: "FFFFCC00",
         BorderStyle: ExcelBorderStyle.Thin,
@@ -345,11 +346,13 @@ try
     Require(styled.NumberFormatId >= 164, "Custom number format must use a custom format ID.");
     var styleInfo = styleService.InspectStyles(stylePath, "Report", "B1").Single();
     Require(styleInfo.Bold, "Cell style must preserve bold font.");
+    Require(styleInfo.Underline, "Cell style must preserve underline font.");
     Require(styleInfo.FontName == "Arial", "Cell style must preserve font name.");
     Require(styleInfo.FontSize == "12", "Cell style must preserve font size.");
     Require(styleInfo.FontColorArgb == "FF112233", "Cell style must preserve font color.");
     Require(styleInfo.FillColorArgb == "FFFFCC00", "Cell style must preserve solid fill color.");
     Require(styleInfo.LeftBorderStyle == "Thin", "Cell style must preserve border style.");
+    Require(styleInfo.BorderColorArgb == "FF445566", "Cell style must preserve border color.");
     Require(styleInfo.NumberFormatId == styled.NumberFormatId, "Cell style must retain custom number format.");
     Require(styleInfo.HorizontalAlignment == "Center", "Cell style must preserve horizontal alignment.");
     Require(styleInfo.VerticalAlignment == "Center", "Cell style must preserve vertical alignment.");
@@ -424,6 +427,11 @@ try
     Require(listRule.AllowBlank == false, "AllowBlank=false must persist.");
     Require(listRule.ErrorTitle == "Invalid status", "Data validation error title must persist.");
     Require(listRule.ErrorMessage == "Choose a listed status.", "Data validation error message must persist.");
+    Require(listRule.ErrorStyle == "Stop", "Data validation error style must persist.");
+    Require(listRule.ShowInputMessage, "Data validation input prompt visibility must persist.");
+    Require(listRule.InputTitle == "Status", "Data validation input prompt title must persist.");
+    Require(listRule.InputMessage == "Select the current processing status.",
+        "Data validation input prompt text must persist.");
 
     var decimalRule = validationRules.Single(rule => rule.Range == "C2:C20");
     Require(decimalRule.Type == "Decimal", "Decimal validation type must persist.");
