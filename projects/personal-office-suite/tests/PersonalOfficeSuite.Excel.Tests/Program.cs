@@ -292,6 +292,23 @@ try
             "Hiding a non-active worksheet must preserve the user's active worksheet.");
     }
 
+    using (var document = SpreadsheetDocument.Open(activeDeletePath, true))
+    {
+        var workbook = document.WorkbookPart!.Workbook!;
+        workbook.BookViews!.Elements<WorkbookView>().First().ActiveTab = 2U;
+        workbook.Save();
+    }
+    structure.SetWorksheetVisibility(activeDeletePath, "HiddenB", ExcelWorksheetVisibility.Hidden);
+    using (var document = SpreadsheetDocument.Open(activeDeletePath, false))
+    {
+        var workbook = document.WorkbookPart!.Workbook!;
+        var sheets = workbook.Sheets!.Elements<Sheet>().ToArray();
+        var activeTab = checked((int)workbook.BookViews!.Elements<WorkbookView>().First().ActiveTab!.Value);
+        Require(
+            sheets[activeTab].Name?.Value == "ActiveC",
+            "Visibility updates must repair an ActiveTab that points to an already hidden worksheet.");
+    }
+
     structure.DeleteWorksheet(activeDeletePath, "ActiveC");
     var afterActiveDelete = structure.ListWorksheets(activeDeletePath);
     Require(
