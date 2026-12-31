@@ -69,3 +69,10 @@ python -m pytest -q
 ## License
 
 This project is provided under the MIT License. See [LICENSE](LICENSE).
+
+
+## V1 — Batch generation
+
+Branch: `feature/v1-batch-generation`
+
+Adds `generate_random_numbers(count, min_value, max_value, seed)` for reproducible batch generation. Each draw is independent and values are sampled with replacement.
