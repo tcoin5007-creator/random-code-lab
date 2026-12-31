@@ -149,3 +149,10 @@ Document bytes and application-specific structured data must be versioned togeth
 ## 10. Architecture decision process
 
 Any decision that changes public APIs, persistence schema, format semantics, plugin security, or deployment requirements must be recorded as an ADR. Prototypes must state hypotheses, datasets, benchmarks, licensing findings, and a go/no-go result.
+
+
+## 11. Implemented local persistence prototype — bounded status
+
+The first reusable storage adapter is implemented in `src/PersonalOfficeSuite.Storage`. It stores immutable SHA-256-addressed blobs and resource-version manifests on a local filesystem. Its first delivery tests version round-trips, optimistic concurrency, idempotency, workspace-path partitioning, corrupted-blob detection, invalid metadata rejection, cancellation cleanup and local symbolic-link checks.
+
+This is not yet the authoritative metadata database depicted in the logical architecture. The intended server profile remains PostgreSQL plus S3-compatible object storage; the local profile remains SQLite plus local blob storage. Those repository adapters, authenticated workspace authorization, encryption-at-rest, backup/restore, garbage collection and operational durability tests are still unimplemented.

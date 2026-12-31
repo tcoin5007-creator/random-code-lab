@@ -170,7 +170,8 @@ A release candidate is blocked unless all applicable gates below are satisfied:
 
 ## 9. Shared platform backlog (SHR)
 
-- [ ] Local-first file/document storage with atomic writes, checksums, version history, backup, restore and retention.
+- [x] First local file-backed resource store slice: immutable SHA-256 blobs, resource manifest inspection, version history, optimistic concurrency, idempotency, bounded streaming, integrity checks, path/reparse safeguards and concurrent-writer contract tests (PR #18).
+- [ ] Production local/server storage: SQLite metadata repository, PostgreSQL adapter, S3-compatible backend, backup/restore, retention, recovery journal, garbage collection, encryption/key management and operational restore drills.
 - [ ] Identity, user/profile, sessions, MFA-ready auth boundary, workspace/tenant isolation and permission model.
 - [ ] SQLite local persistence plus a documented server-side PostgreSQL adapter; migration versioning and forward/backward recovery strategy.
 - [ ] Search/index service with per-user access filtering and deletion propagation.
@@ -251,17 +252,19 @@ Each pass must identify reviewer, exact commit SHA, test run URL, result and ope
 | Excel calculation kernel | PR #11 merged; parser/formula/package security and .NET/API/contract/repository checks passed on the current-main transplant | Bounded parser/function subset only; date/time, full coercion/locale, cross-sheet refs, named/structured refs, dynamic arrays, volatile/iterative behavior and differential conformance remain open |
 | Delivery register | PR #13 merged; this register is refreshed after PR #15 | Governance artifact only; it does not mark open product capabilities complete |
 | Plugin package manager v1 | PR #15 merged; exact-head plugin build, signature/security/lifecycle suite, full CLI keygen → pack → inspect → install → list → uninstall E2E, API/contract, repository validator, Word regression and existing Python tests passed | Packages remain InstalledDisabled; runtime/sandbox, permission enforcement, consent, update/rollback, remote repository, activation and cross-platform clean-install tests remain open |
+| Local resource store v1 | PR #18 exact-head storage, .NET API/contract and repository validation workflows passed; immutable content addressing, version manifests, optimistic concurrency, idempotency, integrity and adversarial-path/corrupt-metadata tests passed | File-backed single-host prototype only; no SQLite/PostgreSQL server repository, object storage, authZ, at-rest encryption, backup/restore, garbage collection or public API/MCP integration |
 | PowerPoint / Outlook / OneNote / Access | Registered as planned engines | No executable engine yet |
 
-Useful merged PRs:
+Useful merged PRs (and current reviewed storage PR):
 - [PR #5 — foundation and initial Word engine](https://github.com/tcoin5007-creator/random-code-lab/pull/5)
 - [PR #7 — initial Excel XLSX package engine](https://github.com/tcoin5007-creator/random-code-lab/pull/7)
 - [PR #10 — rich Word DOCX engine](https://github.com/tcoin5007-creator/random-code-lab/pull/10)
 - [PR #11 — bounded Excel formula calculation kernel](https://github.com/tcoin5007-creator/random-code-lab/pull/11)
 - [PR #13 — current delivery register](https://github.com/tcoin5007-creator/random-code-lab/pull/13)
 - [PR #15 — signed plugin package manager v1](https://github.com/tcoin5007-creator/random-code-lab/pull/15)
+- [PR #18 — local versioned resource store](https://github.com/tcoin5007-creator/random-code-lab/pull/18)
 
-A feature is promoted only when its exact current PR head passes the relevant workflow set; successful historical source-branch CI is evidence, not a substitute for new-head verification. PR #15 exact-head evidence: [plugin lifecycle/security CI](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53020254060), [.NET API/contracts](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53020254054), [repository boundary/catalog](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53020254025), [Word regression/render smoke](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53020254142), and [parent-project Python test matrix](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53020254017).
+A feature is promoted only when its exact current PR head passes the relevant workflow set; successful historical source-branch CI is evidence, not a substitute for new-head verification. PR #15 exact-head evidence: [plugin lifecycle/security CI](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53020254060), [.NET API/contracts](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53020254054), [repository boundary/catalog](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53020254025), [Word regression/render smoke](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53020254142), and [parent-project Python test matrix](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53020254017). The local resource store's exact-head gates are [storage contract/security tests](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53021638424), [.NET API/contracts](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53021638414), and [repository validation](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53021638413).
 
 ## 14. Explicit non-claims
 
