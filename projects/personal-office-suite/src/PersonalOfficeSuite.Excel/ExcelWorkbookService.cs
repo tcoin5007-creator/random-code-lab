@@ -34,7 +34,12 @@ public sealed class ExcelWorkbookService
             using (var document = SpreadsheetDocument.Create(temporary, SpreadsheetDocumentType.Workbook))
             {
                 var workbookPart = document.AddWorkbookPart();
-                workbookPart.Workbook = new Workbook();
+                workbookPart.Workbook = new Workbook(
+                    new BookViews(new WorkbookView
+                    {
+                        ActiveTab = 0U,
+                        FirstSheet = 0U
+                    }));
                 var worksheetPart = workbookPart.AddNewPart<WorksheetPart>();
                 worksheetPart.Worksheet = new Worksheet(new SheetData());
                 var sheets = workbookPart.Workbook.AppendChild(new Sheets());
