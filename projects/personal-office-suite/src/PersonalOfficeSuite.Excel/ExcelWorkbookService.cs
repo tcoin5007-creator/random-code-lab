@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.IO.Compression;
+using System.Text;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Spreadsheet;
@@ -391,7 +393,87 @@ public sealed class ExcelWorkbookService
         var full = NormalizeDestination(path);
         if (!File.Exists(full)) throw new ExcelWorkbookException("Workbook does not exist.");
         if (new FileInfo(full).Length > MaximumWorkbookBytes) throw new ExcelWorkbookException("Workbook exceeds the 32 MiB input limit.");
+        ValidateArchiveSafety(full);
         return full;
+    }
+
+    private static void ValidateArchiveSafety(string path)
+    {
+        const long maximumExpandedBytes = 128L * 1024 * 1024;
+        const int maximumEntries = 4096;
+        const long maximumXmlPartBytes = 8L * 1024 * 1024;
+        const double maximumCompressionRatio = 200d;
+
+        try
+        {
+            using var archive = ZipFile.OpenRead(path);
+            if (archive.Entries.Count is < 2 or > maximumEntries)
+                throw new ExcelWorkbookException("The XLSX archive has an invalid entry count.");
+
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            long expandedBytes = 0;
+            var hasContentTypes = false;
+            var hasRootRelationships = false;
+            var contentTypes = new StringBuilder();
+
+            foreach (var entry in archive.Entries)
+            {
+                var name = entry.FullName;
+                if (string.IsNullOrWhiteSpace(name) || name.Contains('\\'))
+                    throw new ExcelWorkbookException("The XLSX archive contains an invalid part name.");
+                if (name.StartsWith("/", StringComparison.Ordinal)
+                    || name.StartsWith("\\\\", StringComparison.Ordinal)
+                    || (name.Length >= 2 && char.IsAsciiLetter(name[0]) && name[1] == ':')
+                    || name.Split('/').Any(segment => segment is "." or ".."))
+                    throw new ExcelWorkbookException("The XLSX archive contains an absolute or traversal part path.");
+                if (!names.Add(name))
+                    throw new ExcelWorkbookException("The XLSX archive contains duplicate part names.");
+
+                expandedBytes = checked(expandedBytes + entry.Length);
+                if (expandedBytes > maximumExpandedBytes)
+                    throw new ExcelWorkbookException("The XLSX archive exceeds the 128 MiB expanded-size limit.");
+                if ((name.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)
+                    || name.EndsWith(".rels", StringComparison.OrdinalIgnoreCase))
+                    && entry.Length > maximumXmlPartBytes)
+                    throw new ExcelWorkbookException("An XLSX XML part exceeds the 8 MiB parser limit.");
+
+                if (entry.Length > 4096)
+                {
+                    if (entry.CompressedLength <= 0
+                        || (double)entry.Length / entry.CompressedLength > maximumCompressionRatio)
+                        throw new ExcelWorkbookException("The XLSX archive contains an excessive compression ratio.");
+                }
+
+                if (string.Equals(name, "[Content_Types].xml", StringComparison.Ordinal))
+                {
+                    hasContentTypes = true;
+                    using var stream = entry.Open();
+                    using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, leaveOpen: false);
+                    contentTypes.Append(reader.ReadToEnd());
+                }
+
+                if (string.Equals(name, "_rels/.rels", StringComparison.Ordinal))
+                    hasRootRelationships = true;
+
+                if (name.Contains("vbaProject", StringComparison.OrdinalIgnoreCase)
+                    || name.EndsWith(".xlsm", StringComparison.OrdinalIgnoreCase))
+                    throw new ExcelWorkbookException("Macro-enabled workbook content is not supported by the XLSX engine.");
+            }
+
+            if (!hasContentTypes || !hasRootRelationships)
+                throw new ExcelWorkbookException("The XLSX package is missing required OPC package parts.");
+            if (contentTypes.ToString().Contains("macroEnabled", StringComparison.OrdinalIgnoreCase)
+                || contentTypes.ToString().Contains("vbaProject", StringComparison.OrdinalIgnoreCase))
+                throw new ExcelWorkbookException("Macro-enabled workbook content types are not supported.");
+        }
+        catch (ExcelWorkbookException)
+        {
+            throw;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or OverflowException)
+        {
+            throw new ExcelWorkbookException("The XLSX ZIP package is malformed or unsafe.", ex);
+        }
     }
 
     private static string TemporaryPath(string path) =>
