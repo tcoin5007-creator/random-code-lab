@@ -898,7 +898,13 @@ public sealed class ExcelFormulaEngine
                     var name = current.Lexeme;
                     Advance();
                     if (current.Type != TokenType.LeftParenthesis)
+                    {
+                        if (string.Equals(name, "TRUE", StringComparison.OrdinalIgnoreCase))
+                            return new ConstantExpression(ExcelValue.FromBoolean(true));
+                        if (string.Equals(name, "FALSE", StringComparison.OrdinalIgnoreCase))
+                            return new ConstantExpression(ExcelValue.FromBoolean(false));
                         return new NameExpression();
+                    }
 
                     Advance();
                     var arguments = new List<FormulaExpression>();
