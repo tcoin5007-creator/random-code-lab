@@ -203,3 +203,14 @@ The following subsets are verified only for controlled fixtures on the branch's 
 | WRD-015 | DOCX-only create/open/append/validate rich package path | VERIFIED for controlled DOCX fixtures only | OpenXmlValidator and LibreOffice render smoke |
 
 Unsupported features remain open, including all advanced capabilities not listed in these rows. Do not promote a parent group to complete based on a tested subfeature.
+## Excel Engine implementation snapshot — first calculation-kernel slice
+
+The initial formula-kernel branch passes its exact-head build and executable tests. The same implementation is being transplanted onto the post-Word-merge main base; the new branch remains `IMPLEMENTED` until its own exact-head CI completes.
+
+| Feature ID | Implemented subset | Status | Evidence boundary |
+|---|---|---|---|
+| XLS-002 | Formula AST, typed values, cell/range references and cached-result persistence | IMPLEMENTED pending transplant CI | ExcelFormulaEngine and worksheet recalculation tests |
+| XLS-003 | Recursive precedent evaluation, dependency extraction, circular detection, parser/dependency limits and bounded recalculation | IMPLEMENTED pending transplant CI | Formula engine workbook tests |
+| XLS-004 | Initial aggregation/logical/math/text/information function subset in the formula-kernel specification | IMPLEMENTED pending transplant CI | Function subset tests; cross-application conformance remains open |
+
+Not implemented: complete Excel coercion, dates/time systems/functions, external and cross-sheet references, defined names, structured references, dynamic arrays/spills, iterative/volatile calculation, complete Excel function catalogue, financial/statistical/engineering function families, incremental dependency invalidation, calculation chain, workbook-scale performance profile and Microsoft Excel differential conformance. Formula text calculation is not full Excel compatibility.

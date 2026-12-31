@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using PersonalOfficeSuite.Excel;
 
 static void Require(bool condition, string message)
@@ -9,6 +10,13 @@ static void ExpectExcelException(Action action, string message)
 {
     try { action(); }
     catch (ExcelWorkbookException) { return; }
+    throw new InvalidOperationException(message);
+}
+
+static void ExpectFormulaException(Action action, string message)
+{
+    try { action(); }
+    catch (ExcelFormulaException) { return; }
     throw new InvalidOperationException(message);
 }
 
@@ -30,6 +38,138 @@ try
     Require(cells.Single(cell => cell.Reference == "C1").Value == "1", "Boolean values must round-trip.");
     Require(cells.Single(cell => cell.Reference == "D1").Formula == "B1*2", "Formula text must be stored and round-trip.");
     Require(service.Validate(path).Count == 0, "Workbook must pass OpenXmlValidator.");
+
+    service.SetFormula(path, "Data", "D2", "=B1*3");
+    var summary = service.RecalculateWorksheet(path, "Data");
+    Require(summary.FormulaCount == 2, "Both workbook formulas should be calculated.");
+    var recalculatedCells = service.ReadCells(path, "Data");
+    Require(
+        recalculatedCells.Single(cell => cell.Reference == "D1").Value == "2501",
+        "Formula cached value must be recalculated and persisted into the XLSX package.");
+    Require(
+        recalculatedCells.Single(cell => cell.Reference == "D2").Value == "3751.5",
+        "The optional leading equals sign must be accepted and the formula result persisted.");
+
+    var engine = new ExcelFormulaEngine();
+    Require(
+        engine.Calculate("=1+2*3", _ => ExcelValue.Blank).Number == 7,
+        "Multiplication must have precedence over addition.");
+    Require(
+        engine.Calculate("=-2^2", _ => ExcelValue.Blank).Number == -4,
+        "Exponentiation must bind more tightly than a leading unary sign.");
+    Require(
+        engine.Calculate("=2^3^2", _ => ExcelValue.Blank).Number == 512,
+        "Exponentiation must be right-associative.");
+    Require(
+        engine.Calculate("=IF(1<2,\"yes\",\"no\")", _ => ExcelValue.Blank).Text == "yes",
+        "IF must evaluate the selected branch and return the expected text.");
+    Require(
+        engine.Calculate("=SUM(A1:A2)", reference => reference == "A1"
+            ? ExcelValue.FromNumber(2)
+            : ExcelValue.FromNumber(3)).Number == 5,
+        "SUM must aggregate a referenced cell range.");
+    Require(
+        engine.GetDependencies("=A1+B2").SetEquals(["A1", "B2"]),
+        "Formula dependency extraction must return referenced cells.");
+
+    var workbookCalculation = engine.CalculateWorkbook(
+        new Dictionary<string, ExcelValue>
+        {
+            ["A1"] = ExcelValue.FromNumber(4),
+            ["A2"] = ExcelValue.FromNumber(6)
+        },
+        new Dictionary<string, string>
+        {
+            ["B1"] = "=SUM(A1:A2)*2",
+            ["B2"] = "=IF(B1>10,\"OK\",\"NO\")",
+            ["C1"] = "=C2+1",
+            ["C2"] = "=C1+1"
+        });
+    Require(workbookCalculation.Values["B1"].Number == 20, "Workbook recalculation must resolve formula dependencies.");
+    Require(workbookCalculation.Values["B2"].Text == "OK", "Dependent IF formula must see the calculated precedent.");
+    Require(
+        workbookCalculation.CircularReferences.Contains("C1")
+            && workbookCalculation.CircularReferences.Contains("C2"),
+        "Circular references must be detected and reported.");
+    Require(
+        engine.Calculate("=IF(TRUE,5,1/0)", _ => ExcelValue.Blank).Number == 5,
+        "IF must not evaluate the unused branch.");
+    Require(
+        engine.Calculate("=IFERROR(1/0,42)", _ => ExcelValue.Blank).Number == 42,
+        "IFERROR must return the fallback when the first expression is an error.");
+    Require(
+        engine.Calculate("=#DIV/0!", _ => ExcelValue.Blank).ErrorCode == "#DIV/0!",
+        "Spreadsheet error literals must be tokenized as a single error value.");
+    Require(
+        engine.Calculate("=MOD(-3,2)", _ => ExcelValue.Blank).Number == 1,
+        "MOD must return a remainder with the divisor's sign.");
+    Require(
+        engine.Calculate("=MOD(3,-2)", _ => ExcelValue.Blank).Number == -1,
+        "MOD must preserve a negative divisor's sign.");
+    Require(
+        engine.Calculate("=MOD(2,0)", _ => ExcelValue.Blank).ErrorCode == "#DIV/0!",
+        "MOD with a zero divisor must return #DIV/0!.");
+    Require(
+        engine.Calculate("=ROUND(2.5,0)", _ => ExcelValue.Blank).Number == 3,
+        "ROUND must use midpoint-away-from-zero semantics.");
+    Require(
+        engine.Calculate("=ROUND(-2.5,0)", _ => ExcelValue.Blank).Number == -3,
+        "ROUND must handle negative midpoint values consistently.");
+
+    var deepFormula = "=" + new string('(', 140) + "1" + new string(')', 140);
+    ExpectFormulaException(
+        () => engine.Calculate(deepFormula, _ => ExcelValue.Blank),
+        "Excessive parser nesting must be rejected before stack exhaustion.");
+    ExpectFormulaException(
+        () => engine.GetDependencies("=SUM(A1:A100001)"),
+        "Range dependency expansion must honor its bounded cell-count limit.");
+
+    var longDependencyChain = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    for (var row = 1; row < 129; row++)
+        longDependencyChain["A" + row] = "=A" + (row + 1);
+    longDependencyChain["A129"] = "=1";
+    var chainResult = engine.CalculateWorkbook(
+        new Dictionary<string, ExcelValue>(),
+        longDependencyChain);
+    Require(
+        chainResult.Values["A1"].ErrorCode == "#VALUE!",
+        "Dependency chains beyond the configured recursion budget must fail safely.");
+
+
+    Require(
+        engine.Calculate("=NOT_A_SUPPORTED_FUNCTION(1)", _ => ExcelValue.Blank).ErrorCode == "#NAME?",
+        "Unknown formula functions must return the explicit #NAME? error.");
+
+    var traversalPath = Path.Combine(root, "traversal.xlsx");
+    File.Copy(path, traversalPath);
+    using (var archive = ZipFile.Open(traversalPath, ZipArchiveMode.Update))
+    {
+        var entry = archive.CreateEntry("../outside.txt");
+        using var stream = entry.Open();
+        await stream.WriteAsync("unsafe"u8.ToArray());
+    }
+    ExpectExcelException(() => service.Validate(traversalPath), "XLSX ZIP path traversal must be rejected.");
+
+    var compressionPath = Path.Combine(root, "compression-ratio.xlsx");
+    File.Copy(path, compressionPath);
+    using (var archive = ZipFile.Open(compressionPath, ZipArchiveMode.Update))
+    {
+        var entry = archive.CreateEntry("xl/high-ratio.bin", CompressionLevel.Optimal);
+        using var stream = entry.Open();
+        await stream.WriteAsync(new byte[128 * 1024]);
+    }
+    ExpectExcelException(() => service.Validate(compressionPath), "Excessive XLSX ZIP compression ratios must be rejected.");
+
+    var macroPath = Path.Combine(root, "macro-renamed.xlsx");
+    File.Copy(path, macroPath);
+    using (var archive = ZipFile.Open(macroPath, ZipArchiveMode.Update))
+    {
+        var entry = archive.CreateEntry("xl/vbaProject.bin");
+        using var stream = entry.Open();
+        await stream.WriteAsync("macro"u8.ToArray());
+    }
+    ExpectExcelException(() => service.Validate(macroPath), "VBA project parts must be rejected even when the file uses an .xlsx extension.");
+
     ExpectExcelException(() => service.SetFormula(path, "Data", "XFE1", "1+1"), "Columns beyond XFD must be rejected.");
     ExpectExcelException(() => service.SetText(path, "Data", "A0", "invalid"), "Row zero must be rejected.");
     ExpectExcelException(() => service.Create(Path.Combine(root, "bad.xlsx"), "Bad/Name"), "Invalid worksheet name must be rejected.");
