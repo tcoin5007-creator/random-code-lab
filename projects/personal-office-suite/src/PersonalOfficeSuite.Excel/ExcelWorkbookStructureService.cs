@@ -97,7 +97,7 @@ public sealed class ExcelWorkbookStructureService
                 ?? throw new ExcelWorkbookException("Worksheet relationship ID is missing.");
             var targetPart = workbookPart.GetPartById(targetRelationshipId) as WorksheetPart
                 ?? throw new ExcelWorkbookException("Worksheet relationship is invalid.");
-            EnsureNoFormulaReferences(workbookPart, currentName, targetPart, includeTargetSheet: true);
+            EnsureNoFormulaReferences(workbookPart, currentName, targetPart, includeTargetSheet: true, operation: "renaming");
             if (targetPart.Parts.Any() || targetPart.ExternalRelationships.Any())
                 throw new ExcelWorkbookException(
                     "Worksheet rename is blocked because the sheet owns related package parts or external relationships.");
@@ -196,7 +196,7 @@ public sealed class ExcelWorkbookStructureService
             var targetPart = workbookPart.GetPartById(relationshipId) as WorksheetPart
                 ?? throw new ExcelWorkbookException("Worksheet relationship does not resolve to a worksheet part.");
 
-            EnsureNoFormulaReferences(workbookPart, worksheetName, targetPart, includeTargetSheet: false);
+            EnsureNoFormulaReferences(workbookPart, worksheetName, targetPart, includeTargetSheet: false, operation: "deleting");
             if (targetPart.Parts.Any() || targetPart.ExternalRelationships.Any())
                 throw new ExcelWorkbookException(
                     "Worksheet deletion is blocked because the sheet owns related package parts or external relationships.");
@@ -374,7 +374,8 @@ public sealed class ExcelWorkbookStructureService
         WorkbookPart workbookPart,
         string worksheetName,
         WorksheetPart targetPart,
-        bool includeTargetSheet)
+        bool includeTargetSheet,
+        string operation)
     {
         var quotedReference = "'" + worksheetName.Replace("'", "''", StringComparison.Ordinal) + "'!";
         var escapedName = Regex.Escape(worksheetName);
@@ -390,7 +391,7 @@ public sealed class ExcelWorkbookStructureService
                 if (formulaText.Contains(quotedReference, StringComparison.OrdinalIgnoreCase)
                     || Regex.IsMatch(formulaText, unquotedPattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
                     throw new ExcelWorkbookException(
-                        $"Worksheet deletion is blocked because another formula refers to '{worksheetName}'.");
+                        $"Worksheet {operation} is blocked because another formula refers to '{worksheetName}'.");
             }
         }
 
@@ -400,7 +401,7 @@ public sealed class ExcelWorkbookStructureService
             if (formulaText.Contains(quotedReference, StringComparison.OrdinalIgnoreCase)
                 || Regex.IsMatch(formulaText, unquotedPattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
                 throw new ExcelWorkbookException(
-                    $"Worksheet deletion is blocked because a defined name refers to '{worksheetName}'.");
+                    $"Worksheet {operation} is blocked because a defined name refers to '{worksheetName}'.");
         }
     }
 
