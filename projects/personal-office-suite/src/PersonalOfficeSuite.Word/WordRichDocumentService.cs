@@ -547,17 +547,132 @@ public sealed class WordRichDocumentService
             }));
             paragraph.Append(insertion);
 
-            var settingsPart = mainPart.DocumentSettingsPart
-                ?? mainPart.AddNewPart<DocumentSettingsPart>();
-            var settings = settingsPart.Settings ??= new Settings();
-            if (settings.GetFirstChild<TrackRevisions>() is null)
-            {
-                settings.Append(new TrackRevisions());
-            }
-            settings.Save();
-
+            EnableTrackRevisions(mainPart);
             mainPart.Document.Save();
         });
+    }
+
+    public bool ReplaceFirstTextWithTrackedChanges(
+        string documentPath,
+        string find,
+        string replacement,
+        string author,
+        DateTimeOffset? timestamp = null)
+    {
+        if (string.IsNullOrEmpty(find))
+        {
+            throw new WordDocumentException("The tracked-change search text cannot be empty.");
+        }
+
+        if (replacement is null || replacement.Length > WordDocumentService.MaximumParagraphCharacters
+            || replacement.Any(char.IsControl))
+        {
+            throw new WordDocumentException("Tracked-change replacement text is invalid or too long.");
+        }
+
+        if (author?.Length > 255)
+        {
+            throw new WordDocumentException("Revision author must be at most 255 characters.");
+        }
+
+        var replaced = false;
+        MutateSafely(documentPath, "The tracked replacement could not be applied.", document =>
+        {
+            var mainPart = GetMainPart(document);
+            var root = mainPart.Document!;
+            foreach (var paragraph in root.Body!.Descendants<Paragraph>())
+            {
+                foreach (var textNode in paragraph.Descendants<Text>().ToArray())
+                {
+                    var source = textNode.Text ?? string.Empty;
+                    var matchIndex = source.IndexOf(find, StringComparison.Ordinal);
+                    if (matchIndex < 0)
+                    {
+                        continue;
+                    }
+
+                    var run = textNode.Ancestors<Run>().FirstOrDefault();
+                    if (run is null || run.Parent != paragraph
+                        || run.Descendants<Text>().Count() != 1
+                        || run.ChildElements.Any(child => child is not RunProperties and not Text))
+                    {
+                        throw new WordDocumentException(
+                            "Tracked replacement is limited to a single plain-text run; the original document was retained.");
+                    }
+
+                    var prefix = source[..matchIndex];
+                    var matchedText = source.Substring(matchIndex, find.Length);
+                    var suffix = source[(matchIndex + find.Length)..];
+                    var properties = run.RunProperties?.CloneNode(true) as RunProperties;
+
+                    if (prefix.Length > 0)
+                    {
+                        paragraph.InsertBefore(CreateRunWithText(properties, prefix), run);
+                    }
+
+                    var revisionId = NextRevisionId(root);
+                    var deleted = new DeletedRun
+                    {
+                        Id = revisionId.ToString(CultureInfo.InvariantCulture),
+                        Author = string.IsNullOrWhiteSpace(author) ? "Personal Office Suite" : author,
+                        Date = (timestamp ?? DateTimeOffset.UtcNow).UtcDateTime
+                    };
+                    deleted.AppendChild(new Run(
+                        properties?.CloneNode(true) as RunProperties,
+                        new DeletedText(matchedText)
+                        {
+                            Space = SpaceProcessingModeValues.Preserve
+                        }));
+                    paragraph.InsertBefore(deleted, run);
+
+                    var inserted = new InsertedRun
+                    {
+                        Id = (revisionId + 1).ToString(CultureInfo.InvariantCulture),
+                        Author = string.IsNullOrWhiteSpace(author) ? "Personal Office Suite" : author,
+                        Date = (timestamp ?? DateTimeOffset.UtcNow).UtcDateTime
+                    };
+                    inserted.AppendChild(CreateRunWithText(properties, replacement));
+                    paragraph.InsertBefore(inserted, run);
+
+                    if (suffix.Length > 0)
+                    {
+                        paragraph.InsertBefore(CreateRunWithText(properties, suffix), run);
+                    }
+
+                    run.Remove();
+                    EnableTrackRevisions(mainPart);
+                    root.Save();
+                    replaced = true;
+                    return;
+                }
+            }
+        });
+
+        return replaced;
+    }
+
+    private static Run CreateRunWithText(RunProperties? properties, string text)
+    {
+        var run = new Run();
+        if (properties is not null)
+        {
+            run.Append(properties.CloneNode(true));
+        }
+
+        run.Append(new Text(text) { Space = SpaceProcessingModeValues.Preserve });
+        return run;
+    }
+
+    private static void EnableTrackRevisions(MainDocumentPart mainPart)
+    {
+        var settingsPart = mainPart.DocumentSettingsPart
+            ?? mainPart.AddNewPart<DocumentSettingsPart>();
+        var settings = settingsPart.Settings ??= new Settings();
+        if (settings.GetFirstChild<TrackRevisions>() is null)
+        {
+            settings.Append(new TrackRevisions());
+        }
+        settings.Save();
     }
 
     public int AcceptAllTrackedChanges(string documentPath)
