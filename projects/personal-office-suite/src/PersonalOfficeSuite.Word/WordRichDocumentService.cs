@@ -661,23 +661,23 @@ public sealed class WordRichDocumentService
             if (isEndnote)
             {
                 var part = mainPart.EndnotesPart ?? mainPart.AddNewPart<EndnotesPart>();
-                part.Endnotes ??= new Endnotes();
-                if (!part.Endnotes.Elements<Endnote>().Any(note => note.Id?.Value == -1))
+                var endnotes = part.Endnotes ??= new Endnotes();
+                if (!endnotes.Elements<Endnote>().Any(note => note.Id?.Value == -1))
                 {
-                    part.Endnotes.Append(new Endnote
+                    endnotes.Append(new Endnote
                     {
                         Type = FootnoteEndnoteValues.Separator,
                         Id = -1
                     });
-                    part.Endnotes.Append(new Endnote
+                    endnotes.Append(new Endnote
                     {
                         Type = FootnoteEndnoteValues.ContinuationSeparator,
                         Id = 0
                     });
                 }
 
-                var id = NextNoteId(part.Endnotes.Elements<Endnote>().Select(note => note.Id?.Value ?? 0));
-                part.Endnotes.Append(new Endnote(
+                var id = NextNoteId(endnotes.Elements<Endnote>().Select(note => note.Id?.Value ?? 0));
+                endnotes.Append(new Endnote(
                     new Paragraph(
                         new ParagraphProperties(new ParagraphStyleId { Val = "FootnoteText" }),
                         new Run(new Text(noteText) { Space = SpaceProcessingModeValues.Preserve })))
@@ -685,28 +685,28 @@ public sealed class WordRichDocumentService
                     Id = id
                 });
                 paragraph.Append(new Run(new EndnoteReference { Id = id }));
-                part.Endnotes.Save();
+                endnotes.Save();
             }
             else
             {
                 var part = mainPart.FootnotesPart ?? mainPart.AddNewPart<FootnotesPart>();
-                part.Footnotes ??= new Footnotes();
-                if (!part.Footnotes.Elements<Footnote>().Any(note => note.Id?.Value == -1))
+                var footnotes = part.Footnotes ??= new Footnotes();
+                if (!footnotes.Elements<Footnote>().Any(note => note.Id?.Value == -1))
                 {
-                    part.Footnotes.Append(new Footnote
+                    footnotes.Append(new Footnote
                     {
                         Type = FootnoteEndnoteValues.Separator,
                         Id = -1
                     });
-                    part.Footnotes.Append(new Footnote
+                    footnotes.Append(new Footnote
                     {
                         Type = FootnoteEndnoteValues.ContinuationSeparator,
                         Id = 0
                     });
                 }
 
-                var id = NextNoteId(part.Footnotes.Elements<Footnote>().Select(note => note.Id?.Value ?? 0));
-                part.Footnotes.Append(new Footnote(
+                var id = NextNoteId(footnotes.Elements<Footnote>().Select(note => note.Id?.Value ?? 0));
+                footnotes.Append(new Footnote(
                     new Paragraph(
                         new ParagraphProperties(new ParagraphStyleId { Val = "FootnoteText" }),
                         new Run(new Text(noteText) { Space = SpaceProcessingModeValues.Preserve })))
@@ -714,7 +714,7 @@ public sealed class WordRichDocumentService
                     Id = id
                 });
                 paragraph.Append(new Run(new FootnoteReference { Id = id }));
-                part.Footnotes.Save();
+                footnotes.Save();
             }
 
             mainPart.Document.Save();
@@ -1002,21 +1002,20 @@ public sealed class WordRichDocumentService
         }
 
         var table = new Table();
-        var properties = new TableProperties(
-            new TableWidth { Width = "5000", Type = TableWidthUnitValues.Pct },
-            new TableBorders(
-                new TopBorder { Val = BorderValues.Single, Color = "B4C6E7", Size = 6 },
-                new LeftBorder { Val = BorderValues.Single, Color = "B4C6E7", Size = 6 },
-                new BottomBorder { Val = BorderValues.Single, Color = "B4C6E7", Size = 6 },
-                new RightBorder { Val = BorderValues.Single, Color = "B4C6E7", Size = 6 },
-                new InsideHorizontalBorder { Val = BorderValues.Single, Color = "D9E2F3", Size = 4 },
-                new InsideVerticalBorder { Val = BorderValues.Single, Color = "D9E2F3", Size = 4 }),
-            new TableLayout { Type = TableLayoutValues.Fixed });
-
+        var properties = new TableProperties();
         if (!string.IsNullOrWhiteSpace(definition.StyleId))
         {
             properties.Append(new TableStyle { Val = definition.StyleId });
         }
+        properties.Append(new TableWidth { Width = "5000", Type = TableWidthUnitValues.Pct });
+        properties.Append(new TableBorders(
+            new TopBorder { Val = BorderValues.Single, Color = "B4C6E7", Size = 6 },
+            new LeftBorder { Val = BorderValues.Single, Color = "B4C6E7", Size = 6 },
+            new BottomBorder { Val = BorderValues.Single, Color = "B4C6E7", Size = 6 },
+            new RightBorder { Val = BorderValues.Single, Color = "B4C6E7", Size = 6 },
+            new InsideHorizontalBorder { Val = BorderValues.Single, Color = "D9E2F3", Size = 4 },
+            new InsideVerticalBorder { Val = BorderValues.Single, Color = "D9E2F3", Size = 4 }));
+        properties.Append(new TableLayout { Type = TableLayoutValues.Fixed });
 
         table.Append(properties);
         table.Append(new TableGrid(widths.Select(width => new GridColumn { Width = width.ToString(CultureInfo.InvariantCulture) })));
@@ -1110,7 +1109,15 @@ public sealed class WordRichDocumentService
             AbstractNumberId = abstractId
         };
         abstractNumber.Append(new MultiLevelType { Val = MultiLevelValues.SingleLevel });
-        numbering.Append(abstractNumber);
+        var firstNumberingInstance = numbering.Elements<NumberingInstance>().FirstOrDefault();
+        if (firstNumberingInstance is null)
+        {
+            numbering.Append(abstractNumber);
+        }
+        else
+        {
+            numbering.InsertBefore(abstractNumber, firstNumberingInstance);
+        }
 
         numbering.Append(new NumberingInstance
         {
