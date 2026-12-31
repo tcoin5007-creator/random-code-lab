@@ -231,3 +231,16 @@ The bounded local plugin package lifecycle is implemented and verified on its cu
 | Activation/runtime | No payload execution; all packages remain disabled | NOT IMPLEMENTED — intentionally blocked pending sandbox and permission broker |
 
 Feature mapping: SHR-010 (extensibility), SHR-012 (security and audit), SHR-013 (data portability) and SHR-011 (automation integration points). These are partial implementation records, not full group completion.
+
+
+## Shared Storage Engine — Local Resource Store first slice
+
+The initial local-first storage adapter provides immutable content-addressed blobs and a versioned resource manifest. It does not yet implement SQLite/PostgreSQL metadata repositories, object storage backends, backups, garbage collection, encryption-at-rest or retention policies.
+
+| Feature ID | Implemented subset | Status | Evidence |
+|---|---|---|---|
+| SHR-003 | Create and append immutable resource versions with expected-version checks, atomic metadata replacement and read-old-version support | IMPLEMENTED pending exact-head CI |
+| SHR-012 | Bounded content input, safe identifiers/file names, no-follow/reparse-point checks, SHA-256 verification, per-resource process lock | IMPLEMENTED pending exact-head CI |
+| SHR-013 | Content-addressed storage and metadata-based version history for local resource bytes | IMPLEMENTED pending exact-head CI |
+
+Limits and semantics are specified in `docs/product/local-resource-store-first-slice.md`. This store is a local file-backed prototype. It is not yet the authoritative multi-user/server metadata database and does not itself provide identity, workspace authorization, encryption, backup or remote object storage.
