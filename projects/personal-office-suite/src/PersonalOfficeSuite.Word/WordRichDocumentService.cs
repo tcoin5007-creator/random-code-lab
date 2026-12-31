@@ -369,6 +369,14 @@ public sealed class WordRichDocumentService
 
                 if (includePageNumber)
                 {
+                    if (!string.IsNullOrWhiteSpace(text))
+                    {
+                        paragraph.Append(new Run(new Text(" ")
+                        {
+                            Space = SpaceProcessingModeValues.Preserve
+                        }));
+                    }
+
                     paragraph.Append(CreatePageNumberField());
                 }
 
@@ -1555,6 +1563,10 @@ public sealed class WordRichDocumentService
 
             if (includePageNumber)
             {
+                footerParagraph.Append(new Run(new Text(" ")
+                {
+                    Space = SpaceProcessingModeValues.Preserve
+                }));
                 footerParagraph.Append(CreatePageNumberField());
             }
 
