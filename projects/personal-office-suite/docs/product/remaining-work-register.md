@@ -170,7 +170,7 @@ A release candidate is blocked unless all applicable gates below are satisfied:
 
 ## 9. Shared platform backlog (SHR)
 
-- [x] First local file-backed resource store slice: immutable SHA-256 blobs, resource manifests, version history, optimistic concurrency, idempotency, bounded streaming, integrity checks, path/reparse safeguards and concurrent-writer contract tests (PR #18).
+- [x] First local file-backed resource store slice: immutable SHA-256 blobs, resource manifest inspection, version history, optimistic concurrency, idempotency, bounded streaming, integrity checks, path/reparse safeguards and concurrent-writer contract tests (PR #18).
 - [ ] Production local/server storage: SQLite metadata repository, PostgreSQL adapter, S3-compatible backend, backup/restore, retention, recovery journal, garbage collection, encryption/key management and operational restore drills.
 - [ ] Identity, user/profile, sessions, MFA-ready auth boundary, workspace/tenant isolation and permission model.
 - [ ] SQLite local persistence plus a documented server-side PostgreSQL adapter; migration versioning and forward/backward recovery strategy.
