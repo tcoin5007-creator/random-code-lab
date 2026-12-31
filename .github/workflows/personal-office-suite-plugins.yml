@@ -1,0 +1,100 @@
+name: Personal Office Suite Plugin Package verification
+
+on:
+  push:
+    branches: ["pos/**"]
+    paths:
+      - "projects/personal-office-suite/src/PersonalOfficeSuite.Plugins/**"
+      - "projects/personal-office-suite/src/PersonalOfficeSuite.Plugins.Cli/**"
+      - "projects/personal-office-suite/tests/PersonalOfficeSuite.Plugins.Tests/**"
+      - ".github/workflows/personal-office-suite-plugins.yml"
+  pull_request:
+    branches: [main, "pos/**"]
+    paths:
+      - "projects/personal-office-suite/src/PersonalOfficeSuite.Plugins/**"
+      - "projects/personal-office-suite/src/PersonalOfficeSuite.Plugins.Cli/**"
+      - "projects/personal-office-suite/tests/PersonalOfficeSuite.Plugins.Tests/**"
+      - ".github/workflows/personal-office-suite-plugins.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pos-plugins-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plugin-package-verification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: projects/personal-office-suite
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: "10.0.405"
+      - name: Build plugin package manager and tests
+        run: dotnet build tests/PersonalOfficeSuite.Plugins.Tests/PersonalOfficeSuite.Plugins.Tests.csproj --configuration Release
+      - name: Build plugin administration CLI
+        run: dotnet build src/PersonalOfficeSuite.Plugins.Cli/PersonalOfficeSuite.Plugins.Cli.csproj --configuration Release
+      - name: Verify plugin CLI help and stable usage error
+        shell: bash
+        run: |
+          dotnet run --project src/PersonalOfficeSuite.Plugins.Cli/PersonalOfficeSuite.Plugins.Cli.csproj --configuration Release --no-build -- help
+          set +e
+          dotnet run --project src/PersonalOfficeSuite.Plugins.Cli/PersonalOfficeSuite.Plugins.Cli.csproj --configuration Release --no-build -- unknown-command
+          status=$?
+          set -e
+          test "$status" -eq 2
+      - name: Exercise full plugin package CLI lifecycle
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/pos-plugin-cli-e2e"
+          source_dir="$root/source-plugin"
+          store="$root/plugin-store"
+          mkdir -p "$source_dir/payload"
+          cat > "$source_dir/manifest.json" <<'JSON'
+          {
+            "manifestVersion": 1,
+            "pluginId": "com.example.ci-smoke",
+            "name": "CI Smoke Plugin",
+            "version": "1.0.0",
+            "publisher": "Personal Office Suite CI",
+            "minimumHostApiVersion": "0.1.0",
+            "maximumHostApiVersion": "2.0.0",
+            "runtimeType": "static-assets",
+            "entrypoint": "payload/index.html",
+            "capabilities": ["ui-panel"],
+            "permissions": [],
+            "dependencies": []
+          }
+          JSON
+          printf '%s\n' '<!doctype html><title>Disabled smoke fixture</title>' > "$source_dir/payload/index.html"
+
+          cli=(dotnet run --project src/PersonalOfficeSuite.Plugins.Cli/PersonalOfficeSuite.Plugins.Cli.csproj --configuration Release --no-build --)
+          "${cli[@]}" keygen "$root/private.pem" "$root/public.pem" "$root/trust.json" --key-id release-ci-key-01
+          "${cli[@]}" pack "$source_dir" "$root/ci-smoke.posplug" --private-key "$root/private.pem" --key-id release-ci-key-01 --trust-store "$root/trust.json" --host-api-version 1.0.0 > "$root/pack.json"
+          "${cli[@]}" inspect "$root/ci-smoke.posplug" --trust-store "$root/trust.json" --host-api-version 1.0.0 > "$root/inspect.json"
+          "${cli[@]}" install "$root/ci-smoke.posplug" --store "$store" --trust-store "$root/trust.json" --host-api-version 1.0.0 > "$root/install.json"
+          "${cli[@]}" list --store "$store" > "$root/list.json"
+          python - <<'PY'
+          import json, pathlib
+          root = pathlib.Path(__import__("os").environ["RUNNER_TEMP"]) / "pos-plugin-cli-e2e"
+          assert json.loads((root / "inspect.json").read_text())["manifest"]["pluginId"] == "com.example.ci-smoke"
+          installed = json.loads((root / "install.json").read_text())
+          assert installed["state"] == "installedDisabled"
+          listing = json.loads((root / "list.json").read_text())
+          assert len(listing) == 1 and listing[0]["state"] == "installedDisabled"
+          PY
+          "${cli[@]}" uninstall com.example.ci-smoke 1.0.0 --store "$store"
+          "${cli[@]}" list --store "$store" > "$root/list-after-uninstall.json"
+          python - <<'PY'
+          import json, pathlib, os
+          root = pathlib.Path(os.environ["RUNNER_TEMP"]) / "pos-plugin-cli-e2e"
+          assert json.loads((root / "list-after-uninstall.json").read_text()) == []
+          PY
+      - name: Run signed package, security and lifecycle tests
+        run: dotnet run --project tests/PersonalOfficeSuite.Plugins.Tests/PersonalOfficeSuite.Plugins.Tests.csproj --configuration Release --no-build
