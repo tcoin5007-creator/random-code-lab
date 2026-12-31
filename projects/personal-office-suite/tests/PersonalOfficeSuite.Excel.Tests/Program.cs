@@ -269,7 +269,58 @@ try
         "The final worksheet must not be deleted.");
     Require(service.Validate(structurePath).Count == 0,
         "Workbook structure lifecycle operations must preserve Open XML validity.");
-    Console.WriteLine("PASS: worksheet add/rename/move/visibility/delete, formula dependency guard and atomic failure preservation.");
+
+    var activeDeletePath = Path.Combine(root, "active-worksheet-delete.xlsx");
+    service.Create(activeDeletePath, "VisibleA");
+    structure.AddWorksheet(activeDeletePath, "HiddenB", position: 1);
+    structure.SetWorksheetVisibility(activeDeletePath, "HiddenB", ExcelWorksheetVisibility.Hidden);
+    structure.AddWorksheet(activeDeletePath, "ActiveC", position: 1);
+    using (var document = SpreadsheetDocument.Open(activeDeletePath, true))
+    {
+        var workbook = document.WorkbookPart!.Workbook!;
+        workbook.BookViews!.Elements<WorkbookView>().First().ActiveTab = 1U;
+        workbook.Save();
+    }
+
+    structure.DeleteWorksheet(activeDeletePath, "ActiveC");
+    var afterActiveDelete = structure.ListWorksheets(activeDeletePath);
+    Require(
+        afterActiveDelete.Select(sheet => sheet.Name).SequenceEqual(["VisibleA", "HiddenB"]),
+        "Deleting the active worksheet must retain the remaining tab order.");
+    using (var document = SpreadsheetDocument.Open(activeDeletePath, false))
+    {
+        var workbook = document.WorkbookPart!.Workbook!;
+        var sheets = workbook.Sheets!.Elements<Sheet>().ToArray();
+        var activeTab = checked((int)workbook.BookViews!.Elements<WorkbookView>().First().ActiveTab!.Value);
+        Require(activeTab < sheets.Length, "ActiveTab must remain inside the worksheet collection after deletion.");
+        Require(
+            sheets[activeTab].State?.Value != SheetStateValues.Hidden
+                && sheets[activeTab].State?.Value != SheetStateValues.VeryHidden,
+            "Deleting an active worksheet must never select a hidden remaining worksheet.");
+        Require(
+            sheets[activeTab].Name?.Value == "VisibleA",
+            "Deleting an active worksheet must select the nearest eligible visible worksheet.");
+    }
+
+    var beforeLastVisibleDelete = HashFile(activeDeletePath);
+    ExpectExcelException(
+        () => structure.DeleteWorksheet(activeDeletePath, "VisibleA"),
+        "Deleting the last visible worksheet must be rejected even when hidden worksheets remain.");
+    Require(
+        HashFile(activeDeletePath).SequenceEqual(beforeLastVisibleDelete),
+        "Rejecting deletion of the final visible worksheet must preserve the original workbook bytes.");
+
+    structure.SetWorksheetVisibility(activeDeletePath, "HiddenB", ExcelWorksheetVisibility.Visible);
+    structure.DeleteWorksheet(activeDeletePath, "VisibleA");
+    var finalVisibleSheets = structure.ListWorksheets(activeDeletePath);
+    Require(
+        finalVisibleSheets.Count == 1 && finalVisibleSheets[0].Name == "HiddenB"
+            && finalVisibleSheets[0].State == "Visible",
+        "Deleting a visible worksheet must be allowed when another visible worksheet remains.");
+    Require(service.Validate(activeDeletePath).Count == 0,
+        "Active-tab recovery after worksheet deletion must preserve Open XML validity.");
+
+    Console.WriteLine("PASS: worksheet add/rename/move/visibility/delete, formula dependency guard, active-tab recovery and atomic failure preservation.");
 
     var stylePath = Path.Combine(root, "styles.xlsx");
     service.Create(stylePath, "Report");
