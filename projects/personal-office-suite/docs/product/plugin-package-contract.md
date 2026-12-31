@@ -1,6 +1,6 @@
 # Plugin Package Contract — Version 1
 
-**Implementation status:** local package verifier/store and signature helper implemented; exact-head CI is the release gate. Installed packages are deliberately disabled. This is not yet a plugin execution runtime.
+**Implementation status:** package builder, verifier, signer, local store and administrative CLI are implemented. The plugin package workflow has passed on the source code head, including full keygen/pack/inspect/install/list/uninstall E2E. The current-main transplant must pass the same workflows before merge. Installed packages are deliberately disabled; this is not yet a plugin execution runtime.
 
 ## 1. Archive layout
 
