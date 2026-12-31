@@ -12,6 +12,13 @@ static void ExpectExcelException(Action action, string message)
     throw new InvalidOperationException(message);
 }
 
+static void ExpectFormulaException(Action action, string message)
+{
+    try { action(); }
+    catch (ExcelFormulaException) { return; }
+    throw new InvalidOperationException(message);
+}
+
 var root = Path.Combine(Path.GetTempPath(), "pos-excel-tests-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(root);
 try
@@ -31,12 +38,16 @@ try
     Require(cells.Single(cell => cell.Reference == "D1").Formula == "B1*2", "Formula text must be stored and round-trip.");
     Require(service.Validate(path).Count == 0, "Workbook must pass OpenXmlValidator.");
 
+    service.SetFormula(path, "Data", "D2", "=B1*3");
     var summary = service.RecalculateWorksheet(path, "Data");
-    Require(summary.FormulaCount == 1, "Exactly one workbook formula should be calculated.");
+    Require(summary.FormulaCount == 2, "Both workbook formulas should be calculated.");
     var recalculatedCells = service.ReadCells(path, "Data");
     Require(
         recalculatedCells.Single(cell => cell.Reference == "D1").Value == "2501",
         "Formula cached value must be recalculated and persisted into the XLSX package.");
+    Require(
+        recalculatedCells.Single(cell => cell.Reference == "D2").Value == "3751.5",
+        "The optional leading equals sign must be accepted and the formula result persisted.");
 
     var engine = new ExcelFormulaEngine();
     Require(
@@ -79,6 +90,35 @@ try
         workbookCalculation.CircularReferences.Contains("C1")
             && workbookCalculation.CircularReferences.Contains("C2"),
         "Circular references must be detected and reported.");
+    Require(
+        engine.Calculate("=IF(TRUE,5,1/0)", _ => ExcelValue.Blank).Number == 5,
+        "IF must not evaluate the unused branch.");
+    Require(
+        engine.Calculate("=IFERROR(1/0,42)", _ => ExcelValue.Blank).Number == 42,
+        "IFERROR must return the fallback when the first expression is an error.");
+    Require(
+        engine.Calculate("=#DIV/0!", _ => ExcelValue.Blank).ErrorCode == "#DIV/0!",
+        "Spreadsheet error literals must be tokenized as a single error value.");
+
+    var deepFormula = "=" + new string('(', 140) + "1" + new string(')', 140);
+    ExpectFormulaException(
+        () => engine.Calculate(deepFormula, _ => ExcelValue.Blank),
+        "Excessive parser nesting must be rejected before stack exhaustion.");
+    ExpectFormulaException(
+        () => engine.GetDependencies("=SUM(A1:A100001)"),
+        "Range dependency expansion must honor its bounded cell-count limit.");
+
+    var longDependencyChain = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    for (var row = 1; row < 129; row++)
+        longDependencyChain["A" + row] = "=A" + (row + 1);
+    longDependencyChain["A129"] = "=1";
+    var chainResult = engine.CalculateWorkbook(
+        new Dictionary<string, ExcelValue>(),
+        longDependencyChain);
+    Require(
+        chainResult.Values["A1"].ErrorCode == "#VALUE!",
+        "Dependency chains beyond the configured recursion budget must fail safely.");
+
 
     Require(
         engine.Calculate("=NOT_A_SUPPORTED_FUNCTION(1)", _ => ExcelValue.Blank).ErrorCode == "#NAME?",
