@@ -60,7 +60,10 @@ def validate_required_files() -> None:
 def validate_catalog() -> None:
     catalog_path = PROJECT_ROOT / "docs/product/feature-catalog.md"
     catalog = catalog_path.read_text(encoding="utf-8")
-    feature_ids = FEATURE_ID_PATTERN.findall(catalog)
+    # Later status tables may reference an existing feature ID more than once.
+    # Only the canonical inventory section defines IDs; references are not redefinitions.
+    inventory = catalog.split("## Verified implementation snapshot", maxsplit=1)[0]
+    feature_ids = FEATURE_ID_PATTERN.findall(inventory)
     if not feature_ids:
         fail("No feature IDs were found in the feature catalog.")
     duplicates = sorted({item for item in feature_ids if feature_ids.count(item) > 1})
