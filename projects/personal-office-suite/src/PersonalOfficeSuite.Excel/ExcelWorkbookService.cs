@@ -395,7 +395,13 @@ public sealed class ExcelWorkbookService
     }
 }
 
-public sealed record ExcelCellSnapshot(string Reference, string Type, string? Formula, string? Value);\n\npublic sealed record ExcelRecalculationSummary(\n    int FormulaCount,\n    int ErrorCount,\n    IReadOnlyList<string> CircularReferences,\n    IReadOnlyList<string> EvaluationOrder);
+public sealed record ExcelCellSnapshot(string Reference, string Type, string? Formula, string? Value);
+
+public sealed record ExcelRecalculationSummary(
+    int FormulaCount,
+    int ErrorCount,
+    IReadOnlyList<string> CircularReferences,
+    IReadOnlyList<string> EvaluationOrder);
 
 public sealed class ExcelWorkbookException : Exception
 {
