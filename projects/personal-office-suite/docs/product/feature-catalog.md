@@ -239,8 +239,8 @@ The initial local-first storage adapter provides immutable content-addressed blo
 
 | Feature ID | Implemented subset | Status | Evidence |
 |---|---|---|---|
-| SHR-003 | Create and append immutable resource versions with expected-version checks, atomic metadata replacement and read-old-version support | IMPLEMENTED pending exact-head CI |
-| SHR-012 | Bounded content input, safe identifiers/file names, no-follow/reparse-point checks, SHA-256 verification, per-resource process lock | IMPLEMENTED pending exact-head CI |
-| SHR-013 | Content-addressed storage and metadata-based version history for local resource bytes | IMPLEMENTED pending exact-head CI |
+| SHR-003 | Create and append immutable resource versions with expected-version checks, atomic metadata replacement and read-old-version support | VERIFIED for the bounded local resource-store profile |
+| SHR-012 | Bounded content input, safe identifiers/file names, no-follow/reparse-point checks, SHA-256 verification, per-resource process lock | VERIFIED for the bounded local resource-store profile |
+| SHR-013 | Content-addressed storage and metadata-based version history for local resource bytes | VERIFIED for the bounded local resource-store profile |
 
 Limits and semantics are specified in `docs/product/local-resource-store-first-slice.md`. This store is a local file-backed prototype. It is not yet the authoritative multi-user/server metadata database and does not itself provide identity, workspace authorization, encryption, backup or remote object storage.
