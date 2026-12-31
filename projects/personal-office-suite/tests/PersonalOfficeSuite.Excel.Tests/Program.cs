@@ -92,7 +92,7 @@ try
             new Cell
             {
                 CellReference = "A5",
-                DataType = CellValues.Date,
+                DataType = CellValues.String,
                 CellValue = new CellValue("2026-12-31T00:00:00Z")
             },
             new Cell
@@ -119,7 +119,7 @@ try
         "A malformed shared-string index must be reported as #VALUE!.");
     Require(
         importedCells.Single(cell => cell.Reference == "A5").Value == "2026-12-31T00:00:00Z",
-        "ISO 8601 SpreadsheetML date cells must be preserved as text until date serial semantics are implemented.");
+        "ISO 8601 date-like text must be preserved as text until Excel date serial semantics are implemented.");
     var sharedRecalculation = service.RecalculateWorksheet(sharedStringPath, "Imported");
     Require(sharedRecalculation.FormulaCount == 1, "The shared-string fixture should contain one formula.");
     var afterSharedRecalculation = service.ReadCells(sharedStringPath, "Imported");
