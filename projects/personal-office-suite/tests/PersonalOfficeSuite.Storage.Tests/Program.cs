@@ -86,6 +86,33 @@ try
             "user-a", expectedVersion: null),
         "File names must not contain path segments.");
 
+    await ExpectAsync<ResourceStoreException>(
+        () => store.PutVersionAsync(
+            "workspace-a", "bad-media", "binary", Stream("invalid"),
+            "bad.bin", "application/", "user-a", expectedVersion: null),
+        "Media types with an empty subtype must be rejected.");
+
+    var symlinkRoot = Path.Combine(root, "symlink-store");
+    var symlinkTarget = Path.Combine(root, "symlink-target");
+    Directory.CreateDirectory(symlinkTarget);
+    var symlinkCreated = false;
+    try
+    {
+        Directory.CreateSymbolicLink(symlinkRoot, symlinkTarget);
+        symlinkCreated = true;
+    }
+    catch (UnauthorizedAccessException) { }
+    catch (PlatformNotSupportedException) { }
+    catch (IOException) { }
+
+    if (symlinkCreated)
+    {
+        var rejected = false;
+        try { _ = new LocalResourceStore(symlinkRoot); }
+        catch (ResourceStoreException) { rejected = true; }
+        Require(rejected, "A storage root that is a symbolic link must be rejected.");
+    }
+
     var smallStore = new LocalResourceStore(
         Path.Combine(root, "small-limit"),
         new LocalResourceStoreOptions(MaximumBlobBytes: 8));
@@ -94,6 +121,33 @@ try
             "workspace-a", "too-large", "binary", Stream("123456789"),
             "large.bin", "application/octet-stream", "user-a", expectedVersion: null),
         "Configured maximum blob size must be enforced during streaming.");
+
+    var nestedLinkStoreRoot = Path.Combine(root, "nested-symlink-store");
+    var nestedLinkStore = new LocalResourceStore(nestedLinkStoreRoot);
+    var resourceParent = Path.Combine(
+        nestedLinkStoreRoot, "workspaces", "workspace-a", "resources");
+    Directory.CreateDirectory(resourceParent);
+    var outsideResourceDirectory = Path.Combine(root, "outside-resource");
+    Directory.CreateDirectory(outsideResourceDirectory);
+    var nestedLinkPath = Path.Combine(resourceParent, "linked-resource");
+    var nestedLinkCreated = false;
+    try
+    {
+        Directory.CreateSymbolicLink(nestedLinkPath, outsideResourceDirectory);
+        nestedLinkCreated = true;
+    }
+    catch (UnauthorizedAccessException) { }
+    catch (PlatformNotSupportedException) { }
+    catch (IOException) { }
+
+    if (nestedLinkCreated)
+    {
+        await ExpectAsync<ResourceStoreException>(
+            () => nestedLinkStore.PutVersionAsync(
+                "workspace-a", "linked-resource", "binary", Stream("must not escape"),
+                "link.bin", "application/octet-stream", "user-a", expectedVersion: null),
+            "A resource directory that resolves through a symbolic link must be rejected.");
+    }
 
     var concurrentRoot = Path.Combine(root, "concurrency");
     var concurrentStore = new LocalResourceStore(concurrentRoot);
