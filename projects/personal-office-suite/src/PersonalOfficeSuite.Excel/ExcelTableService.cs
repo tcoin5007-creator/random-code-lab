@@ -78,7 +78,7 @@ public sealed class ExcelTableService
                 if (bounds.LastColumn - bounds.FirstColumn + 1 > MaximumTableColumns)
                     throw new ExcelWorkbookException("A table may contain at most 64 columns in this release.");
 
-                var tableParts = worksheet.TableParts ?? new TableParts();
+                var tableParts = worksheet.Elements<TableParts>().FirstOrDefault() ?? new TableParts();
                 var existingWorksheetTables = worksheetPart.TableDefinitionParts.ToArray();
                 var allTables = workbookPart.WorksheetParts
                     .SelectMany(part => part.TableDefinitionParts)
@@ -100,7 +100,7 @@ public sealed class ExcelTableService
                         throw new ExcelWorkbookException("The new table range overlaps an existing table on this worksheet.");
                 }
 
-                if (worksheet.MergeCells?.Elements<MergeCell>().Any(merge =>
+                if (worksheet.Elements<MergeCells>().FirstOrDefault()?.Elements<MergeCell>().Any(merge =>
                     merge.Reference?.Value is { } reference && RangesOverlap(reference, normalizedRange)) == true)
                     throw new ExcelWorkbookException("A table cannot overlap merged cells.");
 
@@ -262,7 +262,7 @@ public sealed class ExcelTableService
                     ?? throw new ExcelWorkbookException("Worksheet relationship is invalid.");
                 var worksheet = worksheetPart.Worksheet
                     ?? throw new ExcelWorkbookException("Worksheet XML is missing.");
-                var tableParts = worksheet.TableParts
+                var tableParts = worksheet.Elements<TableParts>().FirstOrDefault()
                     ?? throw new ExcelWorkbookException("Worksheet has no tables.");
 
                 var matched = worksheetPart.TableDefinitionParts.SingleOrDefault(part =>
@@ -425,13 +425,11 @@ public sealed class ExcelTableService
 
     private static void InsertTablePartsInWorksheetOrder(Worksheet worksheet, TableParts tableParts)
     {
-        var following = worksheet.ChildElements.FirstOrDefault(child =>
-            child is Hyperlinks or PrintOptions or PageMargins or PageSetup or HeaderFooter
-                or RowBreaks or ColumnBreaks or CustomProperties or CellWatches or IgnoredErrors
-                or SmartTags or Drawing or LegacyDrawing or LegacyDrawingHeaderFooter or DrawingHF
-                or Picture or OleObjects or Controls or WebPublishItems or ExtensionList);
-        if (following is null) worksheet.Append(tableParts);
-        else worksheet.InsertBefore(tableParts, following);
+        // TableParts is the final worksheet child before extLst. Inserting it before
+        // earlier elements such as hyperlinks would violate SpreadsheetML child order.
+        var extensionList = worksheet.Elements<ExtensionList>().FirstOrDefault();
+        if (extensionList is null) worksheet.Append(tableParts);
+        else worksheet.InsertBefore(tableParts, extensionList);
     }
 
     private void ValidatePackage(string path)
