@@ -112,8 +112,17 @@ try
         engine.Calculate("=COUNT(A1,A2,A3)", ResolveCoercionCell).Number == 1,
         "COUNT must ignore text and logical values supplied by individual cell references.");
     Require(
+        engine.Calculate("=COUNT(A1:A6)", ResolveCoercionCell).Number == 1,
+        "COUNT must ignore text, logical values and error values inside a referenced range.");
+    Require(
+        engine.Calculate("=COUNTA(A1:A6)", ResolveCoercionCell).Number == 5,
+        "COUNTA must count every nonblank referenced value, including error values.");
+    Require(
         engine.Calculate("=COUNTBLANK(A1:A4)", ResolveCoercionCell).Number == 1,
         "COUNTBLANK must count blank cells within a cell/range reference.");
+    Require(
+        engine.Calculate("=COUNTBLANK(A1:A6)", ResolveCoercionCell).Number == 1,
+        "COUNTBLANK must count blanks and ignore error values in a referenced range.");
     Require(
         engine.Calculate("=COUNTBLANK(\"x\")", ResolveCoercionCell).ErrorCode == "#VALUE!",
         "COUNTBLANK must reject a direct scalar argument instead of treating it as a reference.");
