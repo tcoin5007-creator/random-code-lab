@@ -191,6 +191,30 @@ try
         () => engine.GetDependencies("=SUM(A1:A100001)"),
         "Range dependency expansion must honor its bounded cell-count limit.");
 
+    var maximumArgumentFormula = "=SUM(" + string.Join(",", Enumerable.Repeat("1", 255)) + ")";
+    Require(
+        engine.Calculate(maximumArgumentFormula, _ => ExcelValue.Blank).Number == 255,
+        "The formula parser must accept the documented 255-argument function limit.");
+
+    var tooManyArgumentFormula = "=SUM(" + string.Join(",", Enumerable.Repeat("1", 256)) + ")";
+    ExpectFormulaException(
+        () => engine.GetDependencies(tooManyArgumentFormula),
+        "Function calls above the 255-argument compatibility limit must be rejected during parsing.");
+
+    var nestedFunctions64 = "=" + string.Concat(Enumerable.Repeat("IF(TRUE,", 64))
+        + "7"
+        + new string(')', 64);
+    Require(
+        engine.Calculate(nestedFunctions64, _ => ExcelValue.Blank).Number == 7,
+        "The parser must accept 64 nested function calls.");
+
+    var nestedFunctions65 = "=" + string.Concat(Enumerable.Repeat("IF(TRUE,", 65))
+        + "7"
+        + new string(')', 65);
+    ExpectFormulaException(
+        () => engine.GetDependencies(nestedFunctions65),
+        "The parser must reject more than 64 nested function calls.");
+
     var longDependencyChain = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     for (var row = 1; row < 129; row++)
         longDependencyChain["A" + row] = "=A" + (row + 1);
