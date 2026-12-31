@@ -235,7 +235,12 @@ public sealed class ExcelWorkbookStructureService
                     name,
                     sheet.SheetId?.Value ?? 0U,
                     index,
-                    sheet.State?.Value.ToString() ?? "Visible",
+                    sheet.State?.Value switch
+                    {
+                        SheetStateValues.Hidden => "Hidden",
+                        SheetStateValues.VeryHidden => "VeryHidden",
+                        _ => "Visible"
+                    },
                     part.Worksheet?.SheetDimension?.Reference?.Value);
             }).ToArray();
         }
