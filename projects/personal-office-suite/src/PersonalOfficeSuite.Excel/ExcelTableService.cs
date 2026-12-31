@@ -479,6 +479,8 @@ public sealed class ExcelTableService
 
     private static string NormalizeRange(string range)
     {
+        if (string.IsNullOrWhiteSpace(range) || range.Length > 64)
+            throw new ExcelWorkbookException("Table range is empty or exceeds 64 characters.");
         var bounds = ParseRange(range);
         if (bounds.FirstRow == bounds.LastRow && bounds.FirstColumn == bounds.LastColumn)
             throw new ExcelWorkbookException("A table requires at least one header row and at least one data row.");
