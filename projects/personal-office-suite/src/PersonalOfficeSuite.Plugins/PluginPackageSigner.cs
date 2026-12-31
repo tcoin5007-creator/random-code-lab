@@ -23,18 +23,27 @@ public static class PluginPackageSigner
             throw new PluginPackageException("Plugin signing keys must be 2,048–8,192 bits.");
 
         var fullPath = Path.GetFullPath(packagePath);
-        if (!File.Exists(fullPath) || new FileInfo(fullPath).Length <= 0
-            || new FileInfo(fullPath).Length > PluginPackageLimits.MaximumPackageBytes)
+        var info = new FileInfo(fullPath);
+        if (!info.Exists || info.Length <= 0 || info.Length > PluginPackageLimits.MaximumPackageBytes)
             throw new PluginPackageException("Plugin package is missing or exceeds 64 MiB.");
 
-        var placeholder = new PluginPackageSignature(
-            keyId,
-            PluginPackageLimits.SignatureAlgorithm,
-            Convert.ToBase64String(new byte[privateKey.KeySize / 8]));
+        var directory = Path.GetDirectoryName(fullPath)
+            ?? throw new PluginPackageException("Plugin package destination directory is invalid.");
+        var temporaryPath = Path.Combine(
+            directory,
+            "." + Path.GetFileName(fullPath) + "." + Guid.NewGuid().ToString("N") + ".signing.tmp");
 
         try
         {
-            using (var archive = ZipFile.Open(fullPath, ZipArchiveMode.Update))
+            File.Copy(fullPath, temporaryPath, overwrite: false);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var placeholder = new PluginPackageSignature(
+                keyId,
+                PluginPackageLimits.SignatureAlgorithm,
+                Convert.ToBase64String(new byte[privateKey.KeySize / 8]));
+
+            using (var archive = ZipFile.Open(temporaryPath, ZipArchiveMode.Update))
             {
                 var signatureEntries = archive.Entries
                     .Where(entry => string.Equals(entry.FullName, "signature.json", StringComparison.OrdinalIgnoreCase))
@@ -46,12 +55,14 @@ public static class PluginPackageSigner
 
                 var signatureEntry = archive.CreateEntry("signature.json", CompressionLevel.Optimal);
                 await using var stream = signatureEntry.Open();
-                await JsonSerializer.SerializeAsync(stream, placeholder, PluginJson.Options, cancellationToken)
-                    .ConfigureAwait(false);
+                await JsonSerializer.SerializeAsync(
+                    stream, placeholder, PluginJson.Options, cancellationToken).ConfigureAwait(false);
             }
 
-            var digest = await PluginPackageDigest.ComputeAsync(fullPath, cancellationToken)
+            var digest = await PluginPackageDigest.ComputeAsync(temporaryPath, cancellationToken)
                 .ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+
             var signatureBytes = privateKey.SignHash(
                 digest,
                 HashAlgorithmName.SHA256,
@@ -61,26 +72,37 @@ public static class PluginPackageSigner
                 SignatureBase64 = Convert.ToBase64String(signatureBytes)
             };
 
-            using (var archive = ZipFile.Open(fullPath, ZipArchiveMode.Update))
+            using (var archive = ZipFile.Open(temporaryPath, ZipArchiveMode.Update))
             {
                 var signatureEntry = archive.Entries.Single(entry =>
                     string.Equals(entry.FullName, "signature.json", StringComparison.Ordinal));
                 signatureEntry.Delete();
                 var replacement = archive.CreateEntry("signature.json", CompressionLevel.Optimal);
                 await using var stream = replacement.Open();
-                await JsonSerializer.SerializeAsync(stream, signedDescriptor, PluginJson.Options, cancellationToken)
-                    .ConfigureAwait(false);
+                await JsonSerializer.SerializeAsync(
+                    stream, signedDescriptor, PluginJson.Options, cancellationToken).ConfigureAwait(false);
             }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            File.Move(temporaryPath, fullPath, overwrite: true);
         }
         catch (PluginPackageException) { throw; }
+        catch (OperationCanceledException) { throw; }
         catch (Exception exception) when (
             exception is IOException
             or InvalidDataException
             or UnauthorizedAccessException
             or CryptographicException
-            or JsonException)
+            or JsonException
+            or ArgumentException)
         {
-            throw new PluginPackageException("Plugin package signing failed.", exception);
+            throw new PluginPackageException("Plugin package signing failed; the original package was not replaced.", exception);
+        }
+        finally
+        {
+            try { if (File.Exists(temporaryPath)) File.Delete(temporaryPath); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
     }
 }
