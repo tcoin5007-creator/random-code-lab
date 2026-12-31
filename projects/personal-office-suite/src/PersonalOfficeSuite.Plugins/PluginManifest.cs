@@ -225,7 +225,7 @@ internal static partial class PluginValidation
         }
     }
 
-    public static void ValidatePackagePath(string path, bool allowManifestFiles)
+    public static void ValidatePackagePath(string path, bool allowManifestFiles, bool allowDirectory = false)
     {
         if (string.IsNullOrWhiteSpace(path) || path.Length > 512
             || path.StartsWith("/", StringComparison.Ordinal)
@@ -235,7 +235,10 @@ internal static partial class PluginValidation
             || path.Any(char.IsControl))
             throw new PluginPackageException("Package path is invalid or absolute.");
 
-        var segments = path.Split('/');
+        var normalized = allowDirectory && path.EndsWith("/", StringComparison.Ordinal)
+            ? path[..^1]
+            : path;
+        var segments = normalized.Split('/');
         if (segments.Any(segment => segment is "" or "." or ".."))
             throw new PluginPackageException("Package path contains an empty or traversal segment.");
         if (!allowManifestFiles && string.Equals(path, "manifest.json", StringComparison.Ordinal))
