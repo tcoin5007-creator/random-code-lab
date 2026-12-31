@@ -21,8 +21,11 @@ Require(
     engines.Select(engine => engine.Id).ToHashSet(StringComparer.Ordinal).SetEquals(expectedIds),
     "The registry must contain the six approved engine IDs.");
 Require(
-    engines.All(engine => engine.LifecycleStatus == "planned"),
-    "No engine may be marked implemented before its acceptance tests exist.");
+    engines.Single(engine => engine.Id == "word").LifecycleStatus == "partial",
+    "Word Engine must report its implemented DOCX slice without claiming full parity.");
+Require(
+    engines.Where(engine => engine.Id != "word").All(engine => engine.LifecycleStatus == "planned"),
+    "Product engines without an implemented slice must remain planned.");
 Require(
     engines.All(engine => engine.ContractVersion == "0.1"),
     "All foundation engine descriptors must use contract version 0.1.");
