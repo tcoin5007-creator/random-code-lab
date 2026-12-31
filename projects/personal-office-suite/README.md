@@ -80,7 +80,8 @@ projects/personal-office-suite/
 ├── src/
 │   ├── PersonalOfficeSuite.Core/
 │   ├── PersonalOfficeSuite.Api/
-│   └── PersonalOfficeSuite.Word/
+│   ├── PersonalOfficeSuite.Word/
+│   └── PersonalOfficeSuite.Word.Cli/
 ├── packages/
 ├── services/
 ├── plugins/
@@ -95,4 +96,4 @@ Empty implementation directories are created only when their first owned artifac
 
 ## Current implementation status
 
-The current project branch includes a minimal .NET 10 API host, a shared engine descriptor contract, and the first independent Word Engine library for a controlled DOCX create/read/append/save workflow. The Word slice includes an Open XML round-trip/preservation test harness and a LibreOffice-rendered visual regression test. It is not a full Word replacement. Excel, PowerPoint, Outlook, OneNote and Access remain planned; Word's broader tables, review, references, media, page-layout and legacy-format capabilities also remain incomplete. Product capabilities must be introduced with source, tests, documentation and compatibility evidence.
+The current project branch includes a minimal .NET 10 API host, a shared engine descriptor contract, an independent Word Engine DOCX library, and a local `pos-word` CLI for create/read/append/validate operations. The first Word slice includes Open XML round-trip/preservation and package-safety tests, plus a LibreOffice-rendered visual regression test. It is not a full Word replacement. Excel, PowerPoint, Outlook, OneNote and Access remain planned; Word's broader tables, review, references, media, page-layout and legacy-format capabilities also remain incomplete. Product capabilities must be introduced with source, tests, documentation and compatibility evidence.

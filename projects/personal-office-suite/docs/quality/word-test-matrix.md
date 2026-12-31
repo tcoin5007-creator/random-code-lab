@@ -18,6 +18,11 @@
 | WTEST-012 | Visual reference render | LibreOffice output has exactly one page |
 | WTEST-013 | Visual page geometry | Rendered dimensions equal independent reference dimensions |
 | WTEST-014 | Raster comparison | MAE <= 0.90 and changed-pixel ratio <= 0.70%, with text-content bounding-box edge delta <= 4 px |
+| WTEST-015 | ZIP path traversal | Parent-directory and absolute package entry paths are rejected without modifying source bytes | 
+| WTEST-016 | ZIP compression bomb guard | Excessive per-entry compression ratio and expanded-size limit are rejected |
+| WTEST-017 | Duplicate package parts | Duplicate ZIP entry names are rejected before parsing |
+| WTEST-018 | DOCM renamed as DOCX | Macro-enabled main-part content type is rejected even when the file extension is .docx |
+| WTEST-019 | OPC main-part resolution | Main document is resolved through the package officeDocument relationship, not a hard-coded part name |
 
 ## Visual regression method
 

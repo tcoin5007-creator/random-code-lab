@@ -1,5 +1,7 @@
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
+using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
 using PersonalOfficeSuite.Word;
@@ -156,6 +158,72 @@ try
         () => service.AppendParagraph(samplePath, new WordParagraph("bad\u0001control")),
         "Unsupported control characters must be rejected.");
     Console.WriteLine("PASS: unsupported format and invalid text inputs are rejected.");
+
+    var traversalPath = Path.Combine(temporaryRoot, "unsafe-entry.docx");
+    File.Copy(samplePath, traversalPath);
+    using (var archive = ZipFile.Open(traversalPath, ZipArchiveMode.Update))
+    {
+        var unsafeEntry = archive.CreateEntry("../outside.txt");
+        using var unsafeStream = unsafeEntry.Open();
+        await unsafeStream.WriteAsync("unsafe"u8.ToArray());
+    }
+
+    var traversalHashBefore = HashFile(traversalPath);
+    ExpectWordException(
+        () => service.ReadParagraphs(traversalPath),
+        "ZIP entries containing parent-directory traversal must be rejected.");
+    Require(
+        HashFile(traversalPath).SequenceEqual(traversalHashBefore),
+        "Rejecting an unsafe ZIP package must not modify its source bytes.");
+    Console.WriteLine("PASS: ZIP path traversal is rejected without changing source bytes.");
+
+    var compressionPath = Path.Combine(temporaryRoot, "high-compression-ratio.docx");
+    File.Copy(samplePath, compressionPath);
+    using (var archive = ZipFile.Open(compressionPath, ZipArchiveMode.Update))
+    {
+        var compressedEntry = archive.CreateEntry("word/high-ratio-test.bin", CompressionLevel.Optimal);
+        using var compressedStream = compressedEntry.Open();
+        await compressedStream.WriteAsync(new byte[128 * 1024]);
+    }
+
+    ExpectWordException(
+        () => service.ReadParagraphs(compressionPath),
+        "ZIP entries exceeding the configured compression ratio must be rejected.");
+    Console.WriteLine("PASS: excessive ZIP compression ratio is rejected.");
+
+    var macroEnabledRenamedPath = Path.Combine(temporaryRoot, "macro-enabled-renamed.docx");
+    using (var macroDocument = WordprocessingDocument.Create(
+        macroEnabledRenamedPath,
+        WordprocessingDocumentType.MacroEnabledDocument))
+    {
+        var macroMainPart = macroDocument.AddMainDocumentPart();
+        macroMainPart.Document = new Document(
+            new Body(new Paragraph(new Run(new Text("Macro-enabled fixture")))));
+        macroMainPart.Document.Save();
+    }
+
+    ExpectWordException(
+        () => service.ReadParagraphs(macroEnabledRenamedPath),
+        "A macro-enabled Word package must be rejected even when its extension is renamed to .docx.");
+    Console.WriteLine("PASS: macro-enabled package is rejected despite a .docx filename.");
+
+    var duplicateEntryPath = Path.Combine(temporaryRoot, "duplicate-entry.docx");
+    File.Copy(samplePath, duplicateEntryPath);
+    using (var archive = ZipFile.Open(duplicateEntryPath, ZipArchiveMode.Update))
+    {
+        var duplicateEntry = archive.CreateEntry("word/document.xml");
+        using var duplicateStream = duplicateEntry.Open();
+        await duplicateStream.WriteAsync("<duplicate />"u8.ToArray());
+    }
+
+    var duplicateEntryHashBefore = HashFile(duplicateEntryPath);
+    ExpectWordException(
+        () => service.ReadParagraphs(duplicateEntryPath),
+        "A DOCX package with duplicate ZIP part names must be rejected.");
+    Require(
+        HashFile(duplicateEntryPath).SequenceEqual(duplicateEntryHashBefore),
+        "Rejecting duplicate ZIP entries must not modify source bytes.");
+    Console.WriteLine("PASS: duplicate ZIP part names are rejected.");
 
     Console.WriteLine($"VISUAL_SAMPLE={samplePath}");
     Console.WriteLine("PASS: Word Engine DOCX round-trip contract checks completed.");
