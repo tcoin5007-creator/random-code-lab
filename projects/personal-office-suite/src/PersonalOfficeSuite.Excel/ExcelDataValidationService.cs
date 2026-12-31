@@ -33,7 +33,11 @@ public sealed record ExcelDataValidationSnapshot(
     bool AllowBlank,
     bool ShowErrorMessage,
     string? ErrorTitle,
-    string? ErrorMessage);
+    string? ErrorMessage,
+    string? ErrorStyle,
+    bool ShowInputMessage,
+    string? InputTitle,
+    string? InputMessage);
 
 /// <summary>Creates and inspects bounded SpreadsheetML data-validation rules.</summary>
 public sealed class ExcelDataValidationService
@@ -193,7 +197,11 @@ public sealed class ExcelDataValidationService
                 validation.AllowBlank?.Value ?? false,
                 validation.ShowErrorMessage?.Value ?? false,
                 validation.ErrorTitle?.Value,
-                validation.Error?.Value)).ToArray() ?? [];
+                validation.Error?.Value,
+                NormalizeToken(validation.ErrorStyle?.InnerText),
+                validation.ShowInputMessage?.Value ?? false,
+                validation.PromptTitle?.Value,
+                validation.Prompt?.Value)).ToArray() ?? [];
         }
         catch (ExcelWorkbookException) { throw; }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or OpenXmlPackageException or InvalidOperationException or ArgumentException)
