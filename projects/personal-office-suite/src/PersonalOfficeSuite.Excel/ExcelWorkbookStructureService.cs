@@ -70,6 +70,7 @@ public sealed class ExcelWorkbookStructureService
             if (insertPosition < 0 || insertPosition > current.Length)
                 throw new ExcelWorkbookException("Worksheet insertion position is outside the existing worksheet range.");
             sheets.InsertAt(newSheet, insertPosition);
+            AdjustActiveTabForInsert(workbookXml, insertPosition);
             workbookXml.Save();
         });
     }
@@ -88,6 +89,9 @@ public sealed class ExcelWorkbookStructureService
                 ?? throw new ExcelWorkbookException("Workbook has no worksheet collection.");
             var target = FindSheet(sheets, currentName);
             EnsureNameIsUnique(sheets.Where(sheet => !ReferenceEquals(sheet, target)), newName);
+            var targetPart = workbookPart.GetPartById(target.Id!.Value) as WorksheetPart
+                ?? throw new ExcelWorkbookException("Worksheet relationship is invalid.");
+            EnsureNoFormulaReferences(workbookPart, currentName, targetPart, includeTargetSheet: true);
             target.Name = newName;
             workbookXml.Save();
         });
@@ -108,7 +112,8 @@ public sealed class ExcelWorkbookStructureService
             var sheet = FindSheet(ordered, worksheetName);
             if (newPosition < 0 || newPosition >= ordered.Count)
                 throw new ExcelWorkbookException("Worksheet destination position is outside the workbook.");
-            ordered.Remove(sheet);
+            var oldPosition = ordered.IndexOf(sheet);
+            ordered.RemoveAt(oldPosition);
             ordered.Insert(newPosition, sheet);
 
             foreach (var existing in sheets.Elements<Sheet>().ToArray())
@@ -117,6 +122,7 @@ public sealed class ExcelWorkbookStructureService
             for (var index = 0; index < ordered.Count; index++)
                 sheets.InsertAt(ordered[index], index);
 
+            AdjustActiveTabForMove(workbookXml, oldPosition, newPosition);
             workbookXml.Save();
         });
     }
@@ -134,14 +140,17 @@ public sealed class ExcelWorkbookStructureService
                 ?? throw new ExcelWorkbookException("Workbook has no worksheets.");
             var target = FindSheet(sheets, worksheetName);
 
+            var targetPosition = Array.IndexOf(sheets, target);
             if (visibility == ExcelWorksheetVisibility.Visible)
             {
                 target.State = SheetStateValues.Visible;
             }
             else
             {
-                if (sheets.Count(sheet => sheet.State?.Value is not SheetStateValues.Hidden and not SheetStateValues.VeryHidden) <= 1
-                    && target.State?.Value is not SheetStateValues.Hidden and not SheetStateValues.VeryHidden)
+                var visibleCount = sheets.Count(sheet =>
+                    sheet.State?.Value is not SheetStateValues.Hidden and not SheetStateValues.VeryHidden);
+                var wasVisible = target.State?.Value is not SheetStateValues.Hidden and not SheetStateValues.VeryHidden;
+                if (visibleCount <= 1 && wasVisible)
                     throw new ExcelWorkbookException("A workbook must retain at least one visible worksheet.");
 
                 target.State = visibility switch
@@ -150,6 +159,9 @@ public sealed class ExcelWorkbookStructureService
                     ExcelWorksheetVisibility.VeryHidden => SheetStateValues.VeryHidden,
                     _ => throw new ExcelWorkbookException("Worksheet visibility value is unsupported.")
                 };
+
+                if (wasVisible)
+                    SelectVisibleActiveTab(workbookXml, sheets, targetPosition);
             }
 
             workbookXml.Save();
@@ -173,7 +185,7 @@ public sealed class ExcelWorkbookStructureService
             var targetPart = workbookPart.GetPartById(relationshipId) as WorksheetPart
                 ?? throw new ExcelWorkbookException("Worksheet relationship does not resolve to a worksheet part.");
 
-            EnsureNoFormulaReferences(workbookPart, worksheetName, targetPart);
+            EnsureNoFormulaReferences(workbookPart, worksheetName, targetPart, includeTargetSheet: false);
             if (targetPart.Parts.Any() || targetPart.ExternalRelationships.Any())
                 throw new ExcelWorkbookException(
                     "Worksheet deletion is blocked because the sheet owns related package parts or external relationships.");
@@ -307,13 +319,14 @@ public sealed class ExcelWorkbookStructureService
     private static void EnsureNoFormulaReferences(
         WorkbookPart workbookPart,
         string worksheetName,
-        WorksheetPart targetPart)
+        WorksheetPart targetPart,
+        bool includeTargetSheet)
     {
         var quotedReference = "'" + worksheetName.Replace("'", "''", StringComparison.Ordinal) + "'!";
         var unquotedReference = worksheetName + "!";
         foreach (var worksheetPart in workbookPart.WorksheetParts)
         {
-            if (ReferenceEquals(worksheetPart, targetPart))
+            if (!includeTargetSheet && ReferenceEquals(worksheetPart, targetPart))
                 continue;
 
             foreach (var formula in worksheetPart.Worksheet?.Descendants<CellFormula>() ?? [])
@@ -334,6 +347,45 @@ public sealed class ExcelWorkbookStructureService
                 throw new ExcelWorkbookException(
                     $"Worksheet deletion is blocked because a defined name refers to '{worksheetName}'.");
         }
+    }
+
+    private static void AdjustActiveTabForInsert(Workbook workbook, int insertionIndex)
+    {
+        foreach (var view in workbook.BookViews?.Elements<WorkbookView>() ?? [])
+        {
+            var activeTab = (int)(view.ActiveTab?.Value ?? 0U);
+            if (activeTab >= insertionIndex)
+                view.ActiveTab = (uint)(activeTab + 1);
+        }
+    }
+
+    private static void AdjustActiveTabForMove(Workbook workbook, int oldIndex, int newIndex)
+    {
+        foreach (var view in workbook.BookViews?.Elements<WorkbookView>() ?? [])
+        {
+            var activeTab = (int)(view.ActiveTab?.Value ?? 0U);
+            if (activeTab == oldIndex)
+                view.ActiveTab = (uint)newIndex;
+            else if (oldIndex < newIndex && activeTab > oldIndex && activeTab <= newIndex)
+                view.ActiveTab = (uint)(activeTab - 1);
+            else if (newIndex < oldIndex && activeTab >= newIndex && activeTab < oldIndex)
+                view.ActiveTab = (uint)(activeTab + 1);
+        }
+    }
+
+    private static void SelectVisibleActiveTab(
+        Workbook workbook,
+        IReadOnlyList<Sheet> sheets,
+        int hiddenIndex)
+    {
+        var nextVisible = sheets
+            .Select((sheet, index) => (sheet, index))
+            .FirstOrDefault(item =>
+                item.index != hiddenIndex
+                && item.sheet.State?.Value is not SheetStateValues.Hidden and not SheetStateValues.VeryHidden);
+
+        foreach (var view in workbook.BookViews?.Elements<WorkbookView>() ?? [])
+            view.ActiveTab = (uint)nextVisible.index;
     }
 
     private static void UpdateActiveTab(Workbook workbook, int previousCount, int removedIndex)
