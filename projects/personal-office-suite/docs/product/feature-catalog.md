@@ -244,3 +244,16 @@ The initial local-first storage adapter provides immutable content-addressed blo
 | SHR-013 | Content-addressed storage and metadata-based version history for local resource bytes | VERIFIED for the bounded local resource-store profile |
 
 Limits and semantics are specified in `docs/product/local-resource-store-first-slice.md`. This store is a local file-backed prototype. It is not yet the authoritative multi-user/server metadata database and does not itself provide identity, workspace authorization, encryption, backup or remote object storage.
+
+## Excel Engine implementation snapshot — worksheet, style and data-validation tranche
+
+These code subsets are included in the current-main transplant and remain pending exact-head CI until every corresponding test passes.
+
+| Feature ID | Implemented subset | Status | Evidence boundary |
+|---|---|---|---|
+| XLS-001 | Add, rename, move, list, hide, very-hide, unhide and delete worksheets; relationship checks; active-tab maintenance; conservative formula/defined-name protection | IMPLEMENTED pending exact-head CI | ExcelWorkbookStructureService lifecycle tests |
+| XLS-002 | Reusable cell styles applied/inspected on A1 cells and bounded rectangular ranges | IMPLEMENTED pending exact-head CI | ExcelCellStyleService round-trip tests |
+| XLS-005 | Add/list/remove list, whole, decimal, date/time, text-length and custom-formula validation rules with bounded operators/messages | IMPLEMENTED pending exact-head CI | ExcelDataValidationService tests |
+| XLS-006 | Font, solid fill, uniform borders, alignment, wrap and custom number formats with style-table deduplication | IMPLEMENTED pending exact-head CI | Style deduplication, format ID and OpenXmlValidator tests |
+
+Limits: no conditional formatting, themes, data bars, icon sets, color scales, table styles, complete style inheritance, user-entry-time enforcement UI, named-list resolution or full Excel-specific data-validation behavior. Worksheet rename/delete are conservative and do not claim complete reference-graph rewriting.
