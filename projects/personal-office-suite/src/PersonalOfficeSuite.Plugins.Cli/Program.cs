@@ -120,6 +120,35 @@ internal static class Program
                         throw;
                     }
                 }
+                case "pack":
+                {
+                    RequirePositionals(args, 3);
+                    var privateKeyPath = Path.GetFullPath(RequiredOption(args, "--private-key"));
+                    var keyInfo = new FileInfo(privateKeyPath);
+                    if (!keyInfo.Exists || keyInfo.Length is <= 0 or > 16 * 1024)
+                        throw new CommandUsageException("Private PEM key file must exist and be at most 16 KiB.");
+
+                    var pem = await File.ReadAllTextAsync(privateKeyPath).ConfigureAwait(false);
+                    using var rsa = RSA.Create();
+                    rsa.ImportFromPem(pem);
+
+                    var trustStore = new FilePluginTrustStore(RequiredOption(args, "--trust-store"));
+                    var verifier = new PluginPackageVerifier(trustStore, RequiredOption(args, "--host-api-version"));
+                    var builder = new PluginPackageBuilder(verifier);
+                    var inspection = await builder.BuildAsync(
+                        args[1],
+                        args[2],
+                        RequiredOption(args, "--key-id"),
+                        rsa).ConfigureAwait(false);
+
+                    Console.WriteLine(JsonSerializer.Serialize(new
+                    {
+                        created = true,
+                        package = Path.GetFullPath(args[2]),
+                        inspection
+                    }, JsonOptions));
+                    return 0;
+                }
                 case "sign":
                 {
                     RequirePositionals(args, 2);
@@ -223,6 +252,7 @@ internal static class Program
         writer.WriteLine();
         writer.WriteLine("Commands:");
         writer.WriteLine("  pos-plugin keygen <private.pem> <public.pem> <trust.json> --key-id <key-id>");
+        writer.WriteLine("  pos-plugin pack <plugin-directory> <output.posplug> --private-key <private.pem> --key-id <id> --trust-store <trust.json> --host-api-version <version>");
         writer.WriteLine("  pos-plugin inspect <package.posplug> --trust-store <trust.json> --host-api-version <version>");
         writer.WriteLine("  pos-plugin sign <package.posplug> --private-key <private.pem> --key-id <key-id>");
         writer.WriteLine("  pos-plugin install <package.posplug> --store <directory> --trust-store <trust.json> --host-api-version <version>");
