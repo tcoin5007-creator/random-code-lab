@@ -203,3 +203,13 @@ The following subsets are verified only for controlled fixtures on the branch's 
 | WRD-015 | DOCX-only create/open/append/validate rich package path | VERIFIED for controlled DOCX fixtures only | OpenXmlValidator and LibreOffice render smoke |
 
 Unsupported features remain open, including all advanced capabilities not listed in these rows. Do not promote a parent group to complete based on a tested subfeature.
+## Plugin package manager implementation snapshot — signed package lifecycle slice
+
+This implementation provides local package inspection and secure staging/install/uninstall. It does not execute plugins or grant requested permissions.
+
+| Feature ID | Implemented subset | Status | Evidence boundary |
+|---|---|---|---|
+| SHR-010 | Strict v1 manifest, runtime/capability/permission vocabulary, signed package inspection, trust-store key lookup, local install/list/uninstall and disabled-by-default state | IMPLEMENTED pending exact-head CI | PersonalOfficeSuite.Plugins package tests |
+| SHR-012 | RSA-PSS-SHA256 verification, canonical SHA-256 digest, archive path/duplicate/symlink/size/ratio limits, atomic staging and package tamper rejection | IMPLEMENTED pending exact-head CI | Adversarial archive and signature tests |
+
+Still missing: runtime activation, process/WASM sandbox, permission broker and enforcement, consent UI, health checks, resource quotas, IPC schema, scheduler integration, remote catalog, signed repository metadata, key revocation/rotation UX, updates/rollback UI and admin interface. Installed packages remain disabled.
