@@ -2,6 +2,7 @@ using System.Globalization;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Spreadsheet;
+using DocumentFormat.OpenXml.Validation;
 
 namespace PersonalOfficeSuite.Excel;
 
@@ -117,7 +118,7 @@ public sealed class ExcelWorkbookService
                 .SingleOrDefault(item => string.Equals(item.Name?.Value, worksheetName, StringComparison.Ordinal))
                 ?? throw new ExcelWorkbookException("Worksheet was not found.");
             var worksheet = (WorksheetPart)document.WorkbookPart!.GetPartById(sheet.Id!);
-            return worksheet.Worksheet.GetFirstChild<SheetData>()?.Elements<Row>()
+            return worksheet.Worksheet?.GetFirstChild<SheetData>()?.Elements<Row>()
                 .SelectMany(row => row.Elements<Cell>())
                 .Select(cell => new ExcelCellSnapshot(
                     cell.CellReference?.Value ?? string.Empty,
@@ -182,14 +183,16 @@ public sealed class ExcelWorkbookService
                     .SingleOrDefault(item => string.Equals(item.Name?.Value, worksheetName, StringComparison.Ordinal))
                     ?? throw new ExcelWorkbookException("Worksheet was not found.");
                 var worksheetPart = (WorksheetPart)document.WorkbookPart!.GetPartById(sheet.Id!);
-                var data = worksheetPart.Worksheet.GetFirstChild<SheetData>()
+                var worksheet = worksheetPart.Worksheet
+                    ?? throw new ExcelWorkbookException("Worksheet XML is missing.");
+                var data = worksheet.GetFirstChild<SheetData>()
                     ?? worksheetPart.Worksheet.AppendChild(new SheetData());
                 var row = data.Elements<Row>().SingleOrDefault(item => item.RowIndex?.Value == rowIndex)
                     ?? data.AppendChild(new Row { RowIndex = rowIndex });
                 var cell = row.Elements<Cell>().SingleOrDefault(item => item.CellReference?.Value == reference)
                     ?? row.AppendChild(new Cell { CellReference = reference });
                 update(cell);
-                worksheetPart.Worksheet.Save();
+                worksheet.Save();
             }
             var errors = Validate(temporary);
             if (errors.Count > 0)
