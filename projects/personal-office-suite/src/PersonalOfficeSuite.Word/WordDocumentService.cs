@@ -20,7 +20,7 @@ public sealed class WordDocumentService
     public const int MaximumParagraphCharacters = 100_000;
     public const int MaximumTotalTextCharacters = 1_000_000;
 
-    private const string FontFamily = "Liberation Sans";
+    private const string FontFamily = "Arial";
 
     /// <summary>
     /// Creates a new DOCX document. Existing files are not overwritten unless explicitly requested.
