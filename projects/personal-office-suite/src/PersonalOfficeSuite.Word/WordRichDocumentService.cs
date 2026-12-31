@@ -637,17 +637,6 @@ public sealed class WordRichDocumentService
             properties.Append(new ParagraphStyleId { Val = model.StyleId });
         }
 
-        properties.Append(new Justification
-        {
-            Val = model.Alignment switch
-            {
-                WordParagraphAlignment.Center => JustificationValues.Center,
-                WordParagraphAlignment.Right => JustificationValues.Right,
-                WordParagraphAlignment.Justify => JustificationValues.Both,
-                _ => JustificationValues.Left
-            }
-        });
-
         if (model.KeepWithNext)
         {
             properties.Append(new KeepNext());
@@ -656,6 +645,14 @@ public sealed class WordRichDocumentService
         if (model.PageBreakBefore)
         {
             properties.Append(new PageBreakBefore());
+        }
+
+        if (model.ListKind != WordListKind.None)
+        {
+            var numberId = model.ListKind == WordListKind.Bullet ? bulletNumberId : numberedNumberId;
+            properties.Append(new NumberingProperties(
+                new NumberingLevelReference { Val = 0 },
+                new NumberingId { Val = numberId }));
         }
 
         if (model.SpacingBeforePoints.HasValue || model.SpacingAfterPoints.HasValue)
@@ -671,6 +668,17 @@ public sealed class WordRichDocumentService
             });
         }
 
+        properties.Append(new Justification
+        {
+            Val = model.Alignment switch
+            {
+                WordParagraphAlignment.Center => JustificationValues.Center,
+                WordParagraphAlignment.Right => JustificationValues.Right,
+                WordParagraphAlignment.Justify => JustificationValues.Both,
+                _ => JustificationValues.Left
+            }
+        });
+
         if (model.OutlineLevel.HasValue)
         {
             if (model.OutlineLevel.Value is < 0 or > 8)
@@ -679,14 +687,6 @@ public sealed class WordRichDocumentService
             }
 
             properties.Append(new OutlineLevel { Val = model.OutlineLevel.Value });
-        }
-
-        if (model.ListKind != WordListKind.None)
-        {
-            var numberId = model.ListKind == WordListKind.Bullet ? bulletNumberId : numberedNumberId;
-            properties.Append(new NumberingProperties(
-                new NumberingLevelReference { Val = 0 },
-                new NumberingId { Val = numberId }));
         }
 
         paragraph.Append(properties);
@@ -746,8 +746,12 @@ public sealed class WordRichDocumentService
 
         if (model.Bold) runProperties.Append(new Bold());
         if (model.Italic) runProperties.Append(new Italic());
-        if (model.Underline) runProperties.Append(new Underline { Val = UnderlineValues.Single });
         if (model.Strike) runProperties.Append(new Strike());
+
+        if (model.ColorHex is not null)
+        {
+            runProperties.Append(new Color { Val = NormalizeHexColor(model.ColorHex) });
+        }
 
         if (model.FontSizePoints.HasValue)
         {
@@ -760,15 +764,12 @@ public sealed class WordRichDocumentService
             runProperties.Append(new FontSize { Val = halfPoints.ToString(CultureInfo.InvariantCulture) });
         }
 
-        if (model.ColorHex is not null)
-        {
-            runProperties.Append(new Color { Val = NormalizeHexColor(model.ColorHex) });
-        }
-
         if (model.Highlight is not null)
         {
             runProperties.Append(new Highlight { Val = ParseHighlight(model.Highlight) });
         }
+
+        if (model.Underline) runProperties.Append(new Underline { Val = UnderlineValues.Single });
 
         if (model.Superscript || model.Subscript)
         {
@@ -876,8 +877,7 @@ public sealed class WordRichDocumentService
                     {
                         Type = TableWidthUnitValues.Dxa,
                         Width = widths[columnIndex].ToString(CultureInfo.InvariantCulture)
-                    },
-                    new TableCellVerticalAlignment { Val = TableVerticalAlignmentValues.Center });
+                    });
 
                 if (definition.FirstRowIsHeader && rowIndex == 0)
                 {
@@ -888,6 +888,10 @@ public sealed class WordRichDocumentService
                     });
                 }
 
+                cellProperties.Append(new TableCellVerticalAlignment
+                {
+                    Val = TableVerticalAlignmentValues.Center
+                });
                 cell.Append(cellProperties);
 
                 var text = sourceRow.Cells[columnIndex] ?? string.Empty;
@@ -1069,6 +1073,7 @@ public sealed class WordRichDocumentService
         var part = mainPart.StyleDefinitionsPart ?? mainPart.AddNewPart<StyleDefinitionsPart>();
         part.Styles ??= new Styles();
 
+        EnsureNormalStyle(part.Styles);
         AddParagraphStyle(part.Styles, "Title", "Title", 36, "1F1F1F", bold: true, before: 0, after: 240);
         AddParagraphStyle(part.Styles, "Subtitle", "Subtitle", 24, "666666", bold: false, before: 0, after: 160);
         AddParagraphStyle(part.Styles, "Heading1", "Heading 1", 32, "1F4E78", bold: true, before: 360, after: 160, outlineLevel: 0);
@@ -1080,6 +1085,25 @@ public sealed class WordRichDocumentService
         AddParagraphStyle(part.Styles, "FootnoteText", "Footnote Text", 18, "404040", bold: false, before: 0, after: 0);
 
         part.Styles.Save();
+    }
+
+    private static void EnsureNormalStyle(Styles styles)
+    {
+        if (styles.Elements<Style>().Any(style => style.StyleId?.Value == "Normal"))
+        {
+            return;
+        }
+
+        styles.Append(new Style(
+            new StyleName { Val = "Normal" },
+            new RunProperties(
+                new RunFonts { Ascii = "Arial", HighAnsi = "Arial" },
+                new FontSize { Val = "22" }))
+        {
+            Type = StyleValues.Paragraph,
+            StyleId = "Normal",
+            Default = true
+        });
     }
 
     private static void AddParagraphStyle(
@@ -1167,8 +1191,9 @@ public sealed class WordRichDocumentService
 
     private static int NextRevisionId(Document document) =>
         document.Descendants<InsertedRun>()
-            .Select(item => item.Id?.Value ?? 0)
-            .Concat(document.Descendants<DeletedRun>().Select(item => item.Id?.Value ?? 0))
+            .Select(item => int.TryParse(item.Id?.Value, out var id) ? id : 0)
+            .Concat(document.Descendants<DeletedRun>()
+                .Select(item => int.TryParse(item.Id?.Value, out var id) ? id : 0))
             .DefaultIfEmpty(0)
             .Max() + 1;
 
@@ -1351,7 +1376,7 @@ public sealed class WordRichDocumentService
     private static string CreateTemporaryPath(string fullPath)
     {
         var directory = Path.GetDirectoryName(fullPath)!;
-        return Path.Combine(directory, $".{Path.GetFileName(fullPath)}.{Guid.NewGuid():N}.tmp");
+        return Path.Combine(directory, $".{Path.GetFileNameWithoutExtension(fullPath)}.{Guid.NewGuid():N}.tmp.docx");
     }
 
     private static void TryDelete(string path)
