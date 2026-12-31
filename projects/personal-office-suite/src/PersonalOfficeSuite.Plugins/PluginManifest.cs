@@ -166,8 +166,8 @@ internal static partial class PluginValidation
     }
 
     public static bool IsStableVersion(string value) =>
-        IsVersion(value) && !value.Contains('-', StringComparison.Ordinal)
-            && !value.Contains('+', StringComparison.Ordinal);
+        IsVersion(value) && !value.Contains('-')
+            && !value.Contains('+');
 
     public static bool IsKeyId(string value) =>
         !string.IsNullOrWhiteSpace(value) && KeyIdRegex.IsMatch(value);
