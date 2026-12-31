@@ -448,7 +448,7 @@ public sealed class ExcelWorkbookService
                 {
                     hasContentTypes = true;
                     using var stream = entry.Open();
-                    using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, leaveOpen: false);
+                    using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: 1024, leaveOpen: false);
                     contentTypes.Append(reader.ReadToEnd());
                 }
 
