@@ -1,0 +1,1366 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using DocumentFormat.OpenXml;
+using DocumentFormat.OpenXml.Packaging;
+using DocumentFormat.OpenXml.Wordprocessing;
+
+namespace PersonalOfficeSuite.Word;
+
+/// <summary>
+/// Creates structured DOCX documents using WordprocessingML parts.
+/// This service is intentionally separate from the first-slice service so its richer
+/// object model can evolve without changing the original simple paragraph contract.
+/// </summary>
+public sealed class WordRichDocumentService
+{
+    private const int TwipsPerInch = 1440;
+    private const int TwipsPerPoint = 20;
+    private const long MaximumImageBytes = 20L * 1024 * 1024;
+    private const int MaximumBlocks = 5000;
+    private const int MaximumRunsPerParagraph = 1000;
+    private const int MaximumTableRows = 2000;
+    private const int MaximumTableColumns = 64;
+
+    private readonly WordDocumentService packageGuard = new();
+
+    public void Create(
+        string destinationPath,
+        WordRichDocumentDefinition definition,
+        bool overwrite = false)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        ValidateDefinition(definition);
+
+        var fullPath = NormalizeDestination(destinationPath);
+        var directory = Path.GetDirectoryName(fullPath)
+            ?? throw new WordDocumentException("The destination directory is invalid.");
+        Directory.CreateDirectory(directory);
+
+        if (File.Exists(fullPath) && !overwrite)
+        {
+            throw new WordDocumentException("The destination already exists. Set overwrite=true to replace it.");
+        }
+
+        var temporaryPath = CreateTemporaryPath(fullPath);
+        try
+        {
+            using (var document = WordprocessingDocument.Create(
+                temporaryPath,
+                WordprocessingDocumentType.Document))
+            {
+                var mainPart = document.AddMainDocumentPart();
+                var body = new Body();
+                mainPart.Document = new Document(body);
+
+                EnsureBuiltInStyles(mainPart);
+
+                var bulletNumberId = CreateNumberingDefinition(mainPart, WordListKind.Bullet);
+                var numberedNumberId = CreateNumberingDefinition(mainPart, WordListKind.Numbered);
+
+                body.Append(CreateParagraph(
+                    mainPart,
+                    new WordRichParagraph(definition.Title, StyleId: "Title"),
+                    bulletNumberId,
+                    numberedNumberId));
+
+                if (definition.IncludeTableOfContents)
+                {
+                    body.Append(CreateTableOfContentsField());
+                }
+
+                foreach (var paragraph in definition.Paragraphs)
+                {
+                    body.Append(CreateParagraph(mainPart, paragraph, bulletNumberId, numberedNumberId));
+                }
+
+                foreach (var table in definition.Tables ?? Array.Empty<WordTableDefinition>())
+                {
+                    body.Append(CreateTable(table));
+                }
+
+                var sectionProperties = CreateSectionProperties(
+                    mainPart,
+                    definition.PageLayout ?? new WordPageLayout(),
+                    definition.HeaderText,
+                    definition.FooterText,
+                    definition.IncludePageNumber);
+
+                body.Append(sectionProperties);
+                mainPart.Document.Save();
+                ConfigureFieldsToUpdate(mainPart);
+                SetDocumentProperties(document, definition);
+            }
+
+            var errors = packageGuard.ValidatePackage(temporaryPath);
+            if (errors.Count > 0)
+            {
+                throw new WordDocumentException(
+                    "The generated rich DOCX failed Open XML validation: "
+                    + string.Join(" | ", errors.Take(10)));
+            }
+
+            packageGuard.ReadParagraphs(temporaryPath);
+            File.Move(temporaryPath, fullPath, overwrite);
+        }
+        catch (WordDocumentException)
+        {
+            throw;
+        }
+        catch (Exception exception) when (
+            exception is IOException
+            or UnauthorizedAccessException
+            or OpenXmlPackageException
+            or ArgumentException
+            or InvalidOperationException
+            or UriFormatException)
+        {
+            throw new WordDocumentException("The rich DOCX document could not be created.", exception);
+        }
+        finally
+        {
+            TryDelete(temporaryPath);
+        }
+    }
+
+    public WordDocumentInspection Inspect(string documentPath)
+    {
+        var fullPath = NormalizeExistingDocx(documentPath);
+
+        try
+        {
+            using var document = WordprocessingDocument.Open(
+                fullPath,
+                false,
+                new OpenSettings { MaxCharactersInPart = WordDocumentService.MaximumCharactersPerXmlPart });
+
+            var mainPart = document.MainDocumentPart
+                ?? throw new WordDocumentException("The package has no main document part.");
+            var body = mainPart.Document?.Body
+                ?? throw new WordDocumentException("The package has no document body.");
+
+            return new WordDocumentInspection(
+                mainPart.ContentType,
+                body.Descendants<Paragraph>()
+                    .Select(paragraph => string.Concat(paragraph.Descendants<Text>().Select(text => text.Text)))
+                    .ToArray(),
+                body.Descendants<Table>().Count(),
+                mainPart.Document.Descendants<Hyperlink>().Count(),
+                mainPart.Document.Descendants<BookmarkStart>().Count(),
+                mainPart.WordprocessingCommentsPart?.Comments?.Elements<Comment>().Count() ?? 0,
+                mainPart.FootnotesPart?.Footnotes?.Elements<Footnote>().Count(note => note.Id?.Value > 0) ?? 0,
+                mainPart.EndnotesPart?.Endnotes?.Elements<Endnote>().Count(note => note.Id?.Value > 0) ?? 0);
+        }
+        catch (WordDocumentException)
+        {
+            throw;
+        }
+        catch (Exception exception) when (
+            exception is IOException
+            or UnauthorizedAccessException
+            or OpenXmlPackageException
+            or ArgumentException
+            or InvalidOperationException)
+        {
+            throw new WordDocumentException("The rich DOCX document could not be inspected.", exception);
+        }
+    }
+
+    public void AddCommentToFirstParagraph(
+        string documentPath,
+        string author,
+        string initials,
+        string commentText)
+    {
+        if (string.IsNullOrWhiteSpace(author) || string.IsNullOrWhiteSpace(commentText))
+        {
+            throw new WordDocumentException("Comment author and text are required.");
+        }
+
+        if (author.Length > 255 || initials.Length > 9 || commentText.Length > 20_000)
+        {
+            throw new WordDocumentException("Comment metadata or text exceeds the supported limit.");
+        }
+
+        MutateSafely(documentPath, "The comment could not be added.", document =>
+        {
+            var mainPart = GetMainPart(document);
+            var paragraph = mainPart.Document!.Body!.Descendants<Paragraph>().FirstOrDefault()
+                ?? throw new WordDocumentException("The document contains no paragraph to annotate.");
+
+            var commentsPart = mainPart.WordprocessingCommentsPart
+                ?? mainPart.AddNewPart<WordprocessingCommentsPart>();
+            commentsPart.Comments ??= new Comments();
+
+            var id = NextCommentId(commentsPart.Comments);
+            var comment = new Comment
+            {
+                Id = id,
+                Author = author,
+                Initials = initials,
+                Date = DateTime.UtcNow
+            };
+            comment.AppendChild(new Paragraph(new Run(new Text(commentText)
+            {
+                Space = SpaceProcessingModeValues.Preserve
+            })));
+            commentsPart.Comments.AppendChild(comment);
+
+            var firstRun = paragraph.Elements<Run>().FirstOrDefault();
+            if (firstRun is null)
+            {
+                firstRun = new Run(new Text(string.Empty));
+                paragraph.Append(firstRun);
+            }
+
+            paragraph.InsertBefore(new CommentRangeStart { Id = id }, firstRun);
+            var lastRun = paragraph.Elements<Run>().Last();
+            var rangeEnd = paragraph.InsertAfter(new CommentRangeEnd { Id = id }, lastRun);
+            paragraph.InsertAfter(new Run(new CommentReference { Id = id }), rangeEnd);
+
+            commentsPart.Comments.Save();
+            mainPart.Document.Save();
+        });
+    }
+
+    public void AddFootnoteToFirstParagraph(string documentPath, string footnoteText)
+    {
+        AddNoteToFirstParagraph(documentPath, footnoteText, isEndnote: false);
+    }
+
+    public void AddEndnoteToFirstParagraph(string documentPath, string endnoteText)
+    {
+        AddNoteToFirstParagraph(documentPath, endnoteText, isEndnote: true);
+    }
+
+    public int ReplaceText(string documentPath, string find, string replacement)
+    {
+        if (string.IsNullOrEmpty(find))
+        {
+            throw new WordDocumentException("The search text cannot be empty.");
+        }
+
+        if (replacement is null || replacement.Length > WordDocumentService.MaximumParagraphCharacters)
+        {
+            throw new WordDocumentException("The replacement text is invalid or too long.");
+        }
+
+        if (replacement.Any(char.IsControl))
+        {
+            throw new WordDocumentException("Replacement text cannot contain control characters.");
+        }
+
+        var replaced = 0;
+        MutateSafely(documentPath, "Text replacement failed.", document =>
+        {
+            var mainPart = GetMainPart(document);
+            foreach (var textNode in mainPart.Document!.Body!.Descendants<Text>())
+            {
+                if (textNode.Text.Contains(find, StringComparison.Ordinal))
+                {
+                    var count = CountOccurrences(textNode.Text, find);
+                    textNode.Text = textNode.Text.Replace(find, replacement, StringComparison.Ordinal);
+                    textNode.Space = SpaceProcessingModeValues.Preserve;
+                    replaced += count;
+                }
+            }
+
+            mainPart.Document.Save();
+        });
+
+        return replaced;
+    }
+
+    public void AddTrackedInsertionToFirstParagraph(
+        string documentPath,
+        string text,
+        string author,
+        DateTimeOffset? timestamp = null)
+    {
+        if (string.IsNullOrWhiteSpace(text) || text.Length > WordDocumentService.MaximumParagraphCharacters)
+        {
+            throw new WordDocumentException("Tracked insertion text is empty or too long.");
+        }
+
+        if (text.Any(char.IsControl))
+        {
+            throw new WordDocumentException("Tracked insertion text contains control characters.");
+        }
+
+        MutateSafely(documentPath, "The tracked insertion could not be added.", document =>
+        {
+            var mainPart = GetMainPart(document);
+            var paragraph = mainPart.Document!.Body!.Descendants<Paragraph>().FirstOrDefault()
+                ?? throw new WordDocumentException("The document contains no paragraph to edit.");
+
+            var nextId = NextRevisionId(mainPart.Document);
+            var insertion = new InsertedRun
+            {
+                Id = nextId,
+                Author = string.IsNullOrWhiteSpace(author) ? "Personal Office Suite" : author,
+                Date = (timestamp ?? DateTimeOffset.UtcNow).UtcDateTime
+            };
+            insertion.AppendChild(new Run(new Text(text)
+            {
+                Space = SpaceProcessingModeValues.Preserve
+            }));
+            paragraph.Append(insertion);
+            mainPart.Document.Save();
+        });
+    }
+
+    public int AcceptAllTrackedChanges(string documentPath)
+    {
+        var changed = 0;
+        MutateSafely(documentPath, "Tracked changes could not be accepted.", document =>
+        {
+            var root = GetMainPart(document).Document!;
+            foreach (var insertion in root.Descendants<InsertedRun>().ToList())
+            {
+                var parent = insertion.Parent;
+                if (parent is null) continue;
+                foreach (var child in insertion.ChildElements.ToList())
+                {
+                    parent.InsertBefore(child.CloneNode(true), insertion);
+                }
+                insertion.Remove();
+                changed++;
+            }
+
+            foreach (var deletion in root.Descendants<DeletedRun>().ToList())
+            {
+                deletion.Remove();
+                changed++;
+            }
+
+            foreach (var moveFrom in root.Descendants<MoveFromRun>().ToList())
+            {
+                moveFrom.Remove();
+                changed++;
+            }
+
+            foreach (var moveTo in root.Descendants<MoveToRun>().ToList())
+            {
+                var parent = moveTo.Parent;
+                if (parent is null) continue;
+                foreach (var child in moveTo.ChildElements.ToList())
+                {
+                    parent.InsertBefore(child.CloneNode(true), moveTo);
+                }
+                moveTo.Remove();
+                changed++;
+            }
+
+            root.Save();
+        });
+
+        return changed;
+    }
+
+    public int RejectAllTrackedChanges(string documentPath)
+    {
+        var changed = 0;
+        MutateSafely(documentPath, "Tracked changes could not be rejected.", document =>
+        {
+            var root = GetMainPart(document).Document!;
+            foreach (var insertion in root.Descendants<InsertedRun>().ToList())
+            {
+                insertion.Remove();
+                changed++;
+            }
+
+            foreach (var deletion in root.Descendants<DeletedRun>().ToList())
+            {
+                var parent = deletion.Parent;
+                if (parent is null) continue;
+                foreach (var child in deletion.ChildElements.ToList())
+                {
+                    if (child is Run run)
+                    {
+                        var replacement = (Run)run.CloneNode(true);
+                        foreach (var deletedText in replacement.Descendants<DeletedText>().ToList())
+                        {
+                            var text = new Text(deletedText.Text) { Space = deletedText.Space };
+                            deletedText.InsertAfterSelf(text);
+                            deletedText.Remove();
+                        }
+                        parent.InsertBefore(replacement, deletion);
+                    }
+                    else
+                    {
+                        parent.InsertBefore(child.CloneNode(true), deletion);
+                    }
+                }
+                deletion.Remove();
+                changed++;
+            }
+
+            foreach (var moveFrom in root.Descendants<MoveFromRun>().ToList())
+            {
+                var parent = moveFrom.Parent;
+                if (parent is null) continue;
+                foreach (var child in moveFrom.ChildElements.ToList())
+                {
+                    parent.InsertBefore(child.CloneNode(true), moveFrom);
+                }
+                moveFrom.Remove();
+                changed++;
+            }
+
+            foreach (var moveTo in root.Descendants<MoveToRun>().ToList())
+            {
+                moveTo.Remove();
+                changed++;
+            }
+
+            root.Save();
+        });
+
+        return changed;
+    }
+
+    public void AddBookmarkToFirstParagraph(string documentPath, string bookmarkName)
+    {
+        if (!Regex.IsMatch(bookmarkName, "^[A-Za-z_][A-Za-z0-9_]{0,39}$", RegexOptions.CultureInvariant))
+        {
+            throw new WordDocumentException("Bookmark name must start with a letter or underscore and contain only letters, digits and underscores.");
+        }
+
+        MutateSafely(documentPath, "The bookmark could not be added.", document =>
+        {
+            var mainPart = GetMainPart(document);
+            var paragraph = mainPart.Document!.Body!.Descendants<Paragraph>().FirstOrDefault()
+                ?? throw new WordDocumentException("The document contains no paragraph to bookmark.");
+
+            var id = (mainPart.Document.Descendants<BookmarkStart>()
+                .Select(item => int.TryParse(item.Id?.Value, out var value) ? value : 0)
+                .DefaultIfEmpty(0)
+                .Max() + 1).ToString(CultureInfo.InvariantCulture);
+
+            paragraph.InsertAt(new BookmarkStart { Id = id, Name = bookmarkName }, 0);
+            paragraph.Append(new BookmarkEnd { Id = id });
+            mainPart.Document.Save();
+        });
+    }
+
+    public void AddExternalHyperlinkToFirstParagraph(
+        string documentPath,
+        string displayText,
+        string targetUrl)
+    {
+        if (string.IsNullOrWhiteSpace(displayText) || displayText.Length > 10_000)
+        {
+            throw new WordDocumentException("Hyperlink display text is required and must be at most 10,000 characters.");
+        }
+
+        if (!Uri.TryCreate(targetUrl, UriKind.Absolute, out var uri)
+            || uri.Scheme is not ("https" or "http"))
+        {
+            throw new WordDocumentException("Only absolute HTTP and HTTPS hyperlinks are accepted.");
+        }
+
+        MutateSafely(documentPath, "The hyperlink could not be added.", document =>
+        {
+            var mainPart = GetMainPart(document);
+            var paragraph = mainPart.Document!.Body!.Descendants<Paragraph>().FirstOrDefault()
+                ?? throw new WordDocumentException("The document contains no paragraph for the hyperlink.");
+
+            var relationship = mainPart.AddHyperlinkRelationship(uri, isExternal: true);
+            var hyperlink = new Hyperlink(
+                new Run(
+                    new RunProperties(
+                        new Color { Val = "0563C1" },
+                        new Underline { Val = UnderlineValues.Single }),
+                    new Text(displayText) { Space = SpaceProcessingModeValues.Preserve }))
+            {
+                Id = relationship.Id,
+                History = true
+            };
+
+            paragraph.Append(hyperlink);
+            mainPart.Document.Save();
+        });
+    }
+
+    private static void AddNoteToFirstParagraph(
+        string documentPath,
+        string noteText,
+        bool isEndnote)
+    {
+        if (string.IsNullOrWhiteSpace(noteText) || noteText.Length > 20_000)
+        {
+            throw new WordDocumentException("Footnote or endnote text is required and must be at most 20,000 characters.");
+        }
+
+        MutateSafely(documentPath, "The note could not be added.", document =>
+        {
+            var mainPart = GetMainPart(document);
+            var paragraph = mainPart.Document!.Body!.Descendants<Paragraph>().FirstOrDefault()
+                ?? throw new WordDocumentException("The document contains no paragraph for the note.");
+
+            if (isEndnote)
+            {
+                var part = mainPart.EndnotesPart ?? mainPart.AddNewPart<EndnotesPart>();
+                part.Endnotes ??= new Endnotes();
+                if (!part.Endnotes.Elements<Endnote>().Any(note => note.Id?.Value == -1))
+                {
+                    part.Endnotes.Append(new Endnote
+                    {
+                        Type = FootnoteEndnoteValues.Separator,
+                        Id = -1
+                    });
+                    part.Endnotes.Append(new Endnote
+                    {
+                        Type = FootnoteEndnoteValues.ContinuationSeparator,
+                        Id = 0
+                    });
+                }
+
+                var id = NextNoteId(part.Endnotes.Elements<Endnote>().Select(note => note.Id?.Value ?? 0));
+                part.Endnotes.Append(new Endnote(
+                    new Paragraph(
+                        new ParagraphProperties(new ParagraphStyleId { Val = "FootnoteText" }),
+                        new Run(new Text(noteText) { Space = SpaceProcessingModeValues.Preserve })))
+                {
+                    Id = id
+                });
+                paragraph.Append(new Run(new EndnoteReference { Id = id }));
+                part.Endnotes.Save();
+            }
+            else
+            {
+                var part = mainPart.FootnotesPart ?? mainPart.AddNewPart<FootnotesPart>();
+                part.Footnotes ??= new Footnotes();
+                if (!part.Footnotes.Elements<Footnote>().Any(note => note.Id?.Value == -1))
+                {
+                    part.Footnotes.Append(new Footnote
+                    {
+                        Type = FootnoteEndnoteValues.Separator,
+                        Id = -1
+                    });
+                    part.Footnotes.Append(new Footnote
+                    {
+                        Type = FootnoteEndnoteValues.ContinuationSeparator,
+                        Id = 0
+                    });
+                }
+
+                var id = NextNoteId(part.Footnotes.Elements<Footnote>().Select(note => note.Id?.Value ?? 0));
+                part.Footnotes.Append(new Footnote(
+                    new Paragraph(
+                        new ParagraphProperties(new ParagraphStyleId { Val = "FootnoteText" }),
+                        new Run(new Text(noteText) { Space = SpaceProcessingModeValues.Preserve })))
+                {
+                    Id = id
+                });
+                paragraph.Append(new Run(new FootnoteReference { Id = id }));
+                part.Footnotes.Save();
+            }
+
+            mainPart.Document.Save();
+        });
+    }
+
+    private static void MutateSafely(
+        string documentPath,
+        string operationError,
+        Action<WordprocessingDocument> mutation)
+    {
+        var fullPath = NormalizeExistingDocx(documentPath);
+        var packageGuard = new WordDocumentService();
+        _ = packageGuard.ReadParagraphs(fullPath);
+
+        var temporaryPath = CreateTemporaryPath(fullPath);
+        try
+        {
+            File.Copy(fullPath, temporaryPath, overwrite: false);
+            using (var document = WordprocessingDocument.Open(
+                temporaryPath,
+                true,
+                new OpenSettings
+                {
+                    AutoSave = false,
+                    MaxCharactersInPart = WordDocumentService.MaximumCharactersPerXmlPart
+                }))
+            {
+                var mainPart = GetMainPart(document);
+                if (!string.Equals(
+                    mainPart.ContentType,
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml",
+                    StringComparison.Ordinal))
+                {
+                    throw new WordDocumentException("Only macro-free DOCX documents can be edited.");
+                }
+
+                mutation(document);
+            }
+
+            var errors = packageGuard.ValidatePackage(temporaryPath);
+            if (errors.Count > 0)
+            {
+                throw new WordDocumentException(
+                    "The edited DOCX failed Open XML validation: " + string.Join(" | ", errors.Take(10)));
+            }
+
+            File.Move(temporaryPath, fullPath, overwrite: true);
+        }
+        catch (WordDocumentException)
+        {
+            throw;
+        }
+        catch (Exception exception) when (
+            exception is IOException
+            or UnauthorizedAccessException
+            or OpenXmlPackageException
+            or ArgumentException
+            or InvalidOperationException
+            or UriFormatException)
+        {
+            throw new WordDocumentException(operationError + " The original document was retained.", exception);
+        }
+        finally
+        {
+            TryDelete(temporaryPath);
+        }
+    }
+
+    private static Paragraph CreateParagraph(
+        MainDocumentPart mainPart,
+        WordRichParagraph model,
+        int bulletNumberId,
+        int numberedNumberId)
+    {
+        var paragraph = new Paragraph();
+        var properties = new ParagraphProperties();
+
+        if (!string.IsNullOrWhiteSpace(model.StyleId))
+        {
+            properties.Append(new ParagraphStyleId { Val = model.StyleId });
+        }
+
+        properties.Append(new Justification
+        {
+            Val = model.Alignment switch
+            {
+                WordParagraphAlignment.Center => JustificationValues.Center,
+                WordParagraphAlignment.Right => JustificationValues.Right,
+                WordParagraphAlignment.Justify => JustificationValues.Both,
+                _ => JustificationValues.Left
+            }
+        });
+
+        if (model.KeepWithNext)
+        {
+            properties.Append(new KeepNext());
+        }
+
+        if (model.PageBreakBefore)
+        {
+            properties.Append(new PageBreakBefore());
+        }
+
+        if (model.SpacingBeforePoints.HasValue || model.SpacingAfterPoints.HasValue)
+        {
+            properties.Append(new SpacingBetweenLines
+            {
+                Before = model.SpacingBeforePoints.HasValue
+                    ? (model.SpacingBeforePoints.Value * TwipsPerPoint).ToString(CultureInfo.InvariantCulture)
+                    : null,
+                After = model.SpacingAfterPoints.HasValue
+                    ? (model.SpacingAfterPoints.Value * TwipsPerPoint).ToString(CultureInfo.InvariantCulture)
+                    : null
+            });
+        }
+
+        if (model.OutlineLevel.HasValue)
+        {
+            if (model.OutlineLevel.Value is < 0 or > 8)
+            {
+                throw new WordDocumentException("Outline level must be between 0 and 8.");
+            }
+
+            properties.Append(new OutlineLevel { Val = model.OutlineLevel.Value });
+        }
+
+        if (model.ListKind != WordListKind.None)
+        {
+            var numberId = model.ListKind == WordListKind.Bullet ? bulletNumberId : numberedNumberId;
+            properties.Append(new NumberingProperties(
+                new NumberingLevelReference { Val = 0 },
+                new NumberingId { Val = numberId }));
+        }
+
+        paragraph.Append(properties);
+
+        if (model.Runs is { Count: > 0 })
+        {
+            if (model.Runs.Count > MaximumRunsPerParagraph)
+            {
+                throw new WordDocumentException("A paragraph contains too many rich-text runs.");
+            }
+
+            foreach (var run in model.Runs)
+            {
+                paragraph.Append(CreateRichRun(mainPart, run));
+            }
+        }
+        else
+        {
+            paragraph.Append(new Run(new Text(model.Text ?? string.Empty)
+            {
+                Space = SpaceProcessingModeValues.Preserve
+            }));
+        }
+
+        return paragraph;
+    }
+
+    private static OpenXmlElement CreateRichRun(MainDocumentPart mainPart, WordRichRun model)
+    {
+        if (model.Text is null)
+        {
+            throw new WordDocumentException("Rich run text cannot be null.");
+        }
+
+        if (model.Text.Length > WordDocumentService.MaximumParagraphCharacters || model.Text.Any(char.IsControl))
+        {
+            throw new WordDocumentException("Rich run text is invalid or too long.");
+        }
+
+        var runProperties = new RunProperties();
+
+        if (model.FontFamily is not null)
+        {
+            if (model.FontFamily.Length > 128)
+            {
+                throw new WordDocumentException("Font family name exceeds 128 characters.");
+            }
+
+            runProperties.Append(new RunFonts
+            {
+                Ascii = model.FontFamily,
+                HighAnsi = model.FontFamily,
+                EastAsia = model.FontFamily,
+                ComplexScript = model.FontFamily
+            });
+        }
+
+        if (model.Bold) runProperties.Append(new Bold());
+        if (model.Italic) runProperties.Append(new Italic());
+        if (model.Underline) runProperties.Append(new Underline { Val = UnderlineValues.Single });
+        if (model.Strike) runProperties.Append(new Strike());
+
+        if (model.FontSizePoints.HasValue)
+        {
+            if (model.FontSizePoints.Value is < 1 or > 200)
+            {
+                throw new WordDocumentException("Font size must be between 1 and 200 points.");
+            }
+
+            var halfPoints = (int)Math.Round(model.FontSizePoints.Value * 2, MidpointRounding.AwayFromZero);
+            runProperties.Append(new FontSize { Val = halfPoints.ToString(CultureInfo.InvariantCulture) });
+        }
+
+        if (model.ColorHex is not null)
+        {
+            runProperties.Append(new Color { Val = NormalizeHexColor(model.ColorHex) });
+        }
+
+        if (model.Highlight is not null)
+        {
+            runProperties.Append(new Highlight { Val = ParseHighlight(model.Highlight) });
+        }
+
+        if (model.Superscript || model.Subscript)
+        {
+            if (model.Superscript && model.Subscript)
+            {
+                throw new WordDocumentException("A run cannot be both superscript and subscript.");
+            }
+
+            runProperties.Append(new VerticalTextAlignment
+            {
+                Val = model.Superscript
+                    ? VerticalPositionValues.Superscript
+                    : VerticalPositionValues.Subscript
+            });
+        }
+
+        var run = new Run();
+        if (runProperties.ChildElements.Count > 0)
+        {
+            run.Append(runProperties);
+        }
+
+        run.Append(new Text(model.Text) { Space = SpaceProcessingModeValues.Preserve });
+
+        if (model.HyperlinkUrl is null)
+        {
+            return run;
+        }
+
+        if (!Uri.TryCreate(model.HyperlinkUrl, UriKind.Absolute, out var uri)
+            || uri.Scheme is not ("http" or "https" or "mailto"))
+        {
+            throw new WordDocumentException("Rich-text hyperlinks must use HTTP, HTTPS or mailto.");
+        }
+
+        var relationship = mainPart.AddHyperlinkRelationship(uri, isExternal: true);
+        return new Hyperlink(run)
+        {
+            Id = relationship.Id,
+            History = true
+        };
+    }
+
+    private static Table CreateTable(WordTableDefinition definition)
+    {
+        if (definition.Rows.Count == 0)
+        {
+            throw new WordDocumentException("A Word table must contain at least one row.");
+        }
+
+        if (definition.Rows.Count > MaximumTableRows)
+        {
+            throw new WordDocumentException("The table exceeds the maximum row count.");
+        }
+
+        var columnCount = definition.Rows.Max(row => row.Cells.Count);
+        if (columnCount is < 1 or > MaximumTableColumns
+            || definition.Rows.Any(row => row.Cells.Count != columnCount))
+        {
+            throw new WordDocumentException("Every table row must have the same number of columns (1–64).");
+        }
+
+        var widths = definition.ColumnWidthsTwips?.ToArray()
+            ?? Enumerable.Repeat(9000 / columnCount, columnCount).ToArray();
+
+        if (widths.Length != columnCount || widths.Any(width => width <= 0))
+        {
+            throw new WordDocumentException("Table column widths must be positive and match the number of columns.");
+        }
+
+        var table = new Table();
+        var properties = new TableProperties(
+            new TableWidth { Width = "5000", Type = TableWidthUnitValues.Pct },
+            new TableLayout { Type = TableLayoutValues.Fixed },
+            new TableBorders(
+                new TopBorder { Val = BorderValues.Single, Color = "B4C6E7", Size = 6 },
+                new LeftBorder { Val = BorderValues.Single, Color = "B4C6E7", Size = 6 },
+                new BottomBorder { Val = BorderValues.Single, Color = "B4C6E7", Size = 6 },
+                new RightBorder { Val = BorderValues.Single, Color = "B4C6E7", Size = 6 },
+                new InsideHorizontalBorder { Val = BorderValues.Single, Color = "D9E2F3", Size = 4 },
+                new InsideVerticalBorder { Val = BorderValues.Single, Color = "D9E2F3", Size = 4 }));
+
+        if (!string.IsNullOrWhiteSpace(definition.StyleId))
+        {
+            properties.Append(new TableStyle { Val = definition.StyleId });
+        }
+
+        table.Append(properties);
+        table.Append(new TableGrid(widths.Select(width => new GridColumn { Width = width.ToString(CultureInfo.InvariantCulture) })));
+
+        for (var rowIndex = 0; rowIndex < definition.Rows.Count; rowIndex++)
+        {
+            var sourceRow = definition.Rows[rowIndex];
+            var row = new TableRow();
+            if (definition.FirstRowIsHeader && rowIndex == 0)
+            {
+                row.Append(new TableRowProperties(new TableHeader()));
+            }
+
+            for (var columnIndex = 0; columnIndex < columnCount; columnIndex++)
+            {
+                var cell = new TableCell();
+                var cellProperties = new TableCellProperties(
+                    new TableCellWidth
+                    {
+                        Type = TableWidthUnitValues.Dxa,
+                        Width = widths[columnIndex].ToString(CultureInfo.InvariantCulture)
+                    },
+                    new TableCellVerticalAlignment { Val = TableVerticalAlignmentValues.Center });
+
+                if (definition.FirstRowIsHeader && rowIndex == 0)
+                {
+                    cellProperties.Append(new Shading
+                    {
+                        Val = ShadingPatternValues.Clear,
+                        Fill = "1F4E78"
+                    });
+                }
+
+                cell.Append(cellProperties);
+
+                var text = sourceRow.Cells[columnIndex] ?? string.Empty;
+                var run = new Run(new Text(text) { Space = SpaceProcessingModeValues.Preserve });
+                if (definition.FirstRowIsHeader && rowIndex == 0)
+                {
+                    run.RunProperties = new RunProperties(
+                        new Bold(),
+                        new Color { Val = "FFFFFF" });
+                }
+
+                cell.Append(new Paragraph(run));
+                row.Append(cell);
+            }
+
+            table.Append(row);
+        }
+
+        return table;
+    }
+
+    private static int CreateNumberingDefinition(MainDocumentPart mainPart, WordListKind kind)
+    {
+        var part = mainPart.NumberingDefinitionsPart ?? mainPart.AddNewPart<NumberingDefinitionsPart>();
+        part.Numbering ??= new Numbering();
+
+        var numbering = part.Numbering;
+        var abstractId = numbering.Elements<AbstractNum>()
+            .Select(item => item.AbstractNumberId?.Value ?? 0)
+            .DefaultIfEmpty(-1)
+            .Max() + 1;
+
+        var numberId = numbering.Elements<NumberingInstance>()
+            .Select(item => item.NumberID?.Value ?? 0)
+            .DefaultIfEmpty(0)
+            .Max() + 1;
+
+        var level = new Level
+        {
+            LevelIndex = 0
+        };
+        level.Append(new StartNumberingValue { Val = 1 });
+        level.Append(new NumberingFormat
+        {
+            Val = kind == WordListKind.Bullet ? NumberFormatValues.Bullet : NumberFormatValues.Decimal
+        });
+        level.Append(new LevelText { Val = kind == WordListKind.Bullet ? "•" : "%1." });
+        level.Append(new LevelJustification { Val = LevelJustificationValues.Left });
+        level.Append(new ParagraphProperties(new Indentation { Left = "720", Hanging = "360" }));
+        if (kind == WordListKind.Bullet)
+        {
+            level.Append(new RunProperties(new RunFonts { Ascii = "Symbol", HighAnsi = "Symbol" }));
+        }
+
+        var abstractNumber = new AbstractNum(level)
+        {
+            AbstractNumberId = abstractId
+        };
+        abstractNumber.Append(new MultiLevelType { Val = MultiLevelValues.SingleLevel });
+        numbering.Append(abstractNumber);
+
+        numbering.Append(new NumberingInstance
+        {
+            AbstractNumId = new AbstractNumId { Val = abstractId },
+            NumberID = numberId
+        });
+
+        numbering.Save();
+        return numberId;
+    }
+
+    private static SectionProperties CreateSectionProperties(
+        MainDocumentPart mainPart,
+        WordPageLayout layout,
+        string? headerText,
+        string? footerText,
+        bool includePageNumber)
+    {
+        var width = ToTwips(layout.WidthInches);
+        var height = ToTwips(layout.HeightInches);
+        var top = ToTwips(layout.TopMarginInches);
+        var right = ToTwips(layout.RightMarginInches);
+        var bottom = ToTwips(layout.BottomMarginInches);
+        var left = ToTwips(layout.LeftMarginInches);
+
+        var section = new SectionProperties();
+
+        if (!string.IsNullOrWhiteSpace(headerText))
+        {
+            var headerPart = mainPart.AddNewPart<HeaderPart>();
+            headerPart.Header = new Header(new Paragraph(
+                new ParagraphProperties(new Justification { Val = JustificationValues.Left }),
+                new Run(new Text(headerText) { Space = SpaceProcessingModeValues.Preserve })));
+            headerPart.Header.Save();
+
+            section.Append(new HeaderReference
+            {
+                Type = HeaderFooterValues.Default,
+                Id = mainPart.GetIdOfPart(headerPart)
+            });
+        }
+
+        if (!string.IsNullOrWhiteSpace(footerText) || includePageNumber)
+        {
+            var footerPart = mainPart.AddNewPart<FooterPart>();
+            var footerParagraph = new Paragraph(
+                new ParagraphProperties(new Justification { Val = JustificationValues.Right }));
+
+            if (!string.IsNullOrWhiteSpace(footerText))
+            {
+                footerParagraph.Append(new Run(new Text(footerText)
+                {
+                    Space = SpaceProcessingModeValues.Preserve
+                }));
+            }
+
+            if (includePageNumber)
+            {
+                footerParagraph.Append(CreatePageNumberField());
+            }
+
+            footerPart.Footer = new Footer(footerParagraph);
+            footerPart.Footer.Save();
+
+            section.Append(new FooterReference
+            {
+                Type = HeaderFooterValues.Default,
+                Id = mainPart.GetIdOfPart(footerPart)
+            });
+        }
+
+        section.Append(new PageSize
+        {
+            Width = (uint)(layout.Landscape ? Math.Max(width, height) : Math.Min(width, height)),
+            Height = (uint)(layout.Landscape ? Math.Min(width, height) : Math.Max(width, height)),
+            Orient = layout.Landscape ? PageOrientationValues.Landscape : PageOrientationValues.Portrait
+        });
+        section.Append(new PageMargin
+        {
+            Top = top,
+            Right = (uint)right,
+            Bottom = bottom,
+            Left = (uint)left,
+            Header = 720U,
+            Footer = 720U,
+            Gutter = 0U
+        });
+
+        return section;
+    }
+
+    private static Paragraph CreatePageNumberField()
+    {
+        var runBegin = new Run(new FieldChar { FieldCharType = FieldCharValues.Begin });
+        var runCode = new Run(new FieldCode(" PAGE ") { Space = SpaceProcessingModeValues.Preserve });
+        var runSeparate = new Run(new FieldChar { FieldCharType = FieldCharValues.Separate });
+        var runResult = new Run(new Text("1"));
+        var runEnd = new Run(new FieldChar { FieldCharType = FieldCharValues.End });
+
+        return new Paragraph(runBegin, runCode, runSeparate, runResult, runEnd);
+    }
+
+    private static Paragraph CreateTableOfContentsField()
+    {
+        return new Paragraph(
+            new ParagraphProperties(new ParagraphStyleId { Val = "TOCHeading" }),
+            new Run(new FieldChar { FieldCharType = FieldCharValues.Begin }),
+            new Run(new FieldCode(" TOC \\o \"1-3\" \\h \\z \\u ")
+            {
+                Space = SpaceProcessingModeValues.Preserve
+            }),
+            new Run(new FieldChar { FieldCharType = FieldCharValues.Separate }),
+            new Run(new Text("Update this table of contents in your word processor.")),
+            new Run(new FieldChar { FieldCharType = FieldCharValues.End }));
+    }
+
+    private static void EnsureBuiltInStyles(MainDocumentPart mainPart)
+    {
+        var part = mainPart.StyleDefinitionsPart ?? mainPart.AddNewPart<StyleDefinitionsPart>();
+        part.Styles ??= new Styles();
+
+        AddParagraphStyle(part.Styles, "Title", "Title", 36, "1F1F1F", bold: true, before: 0, after: 240);
+        AddParagraphStyle(part.Styles, "Subtitle", "Subtitle", 24, "666666", bold: false, before: 0, after: 160);
+        AddParagraphStyle(part.Styles, "Heading1", "Heading 1", 32, "1F4E78", bold: true, before: 360, after: 160, outlineLevel: 0);
+        AddParagraphStyle(part.Styles, "Heading2", "Heading 2", 28, "2F5597", bold: true, before: 280, after: 120, outlineLevel: 1);
+        AddParagraphStyle(part.Styles, "Heading3", "Heading 3", 24, "44546A", bold: true, before: 200, after: 80, outlineLevel: 2);
+        AddParagraphStyle(part.Styles, "Quote", "Quote", 22, "595959", bold: false, before: 120, after: 120, italic: true);
+        AddParagraphStyle(part.Styles, "Code", "Code", 20, "333333", bold: false, before: 80, after: 80, fontFamily: "Consolas");
+        AddParagraphStyle(part.Styles, "TOCHeading", "Table of Contents", 28, "1F4E78", bold: true, before: 160, after: 120);
+        AddParagraphStyle(part.Styles, "FootnoteText", "Footnote Text", 18, "404040", bold: false, before: 0, after: 0);
+
+        part.Styles.Save();
+    }
+
+    private static void AddParagraphStyle(
+        Styles styles,
+        string id,
+        string name,
+        int fontSizeHalfPoints,
+        string color,
+        bool bold,
+        int before,
+        int after,
+        int? outlineLevel = null,
+        bool italic = false,
+        string fontFamily = "Arial")
+    {
+        if (styles.Elements<Style>().Any(style => style.StyleId?.Value == id))
+        {
+            return;
+        }
+
+        var runProperties = new RunProperties(
+            new RunFonts { Ascii = fontFamily, HighAnsi = fontFamily },
+            new FontSize { Val = fontSizeHalfPoints.ToString(CultureInfo.InvariantCulture) },
+            new Color { Val = color });
+
+        if (bold) runProperties.Append(new Bold());
+        if (italic) runProperties.Append(new Italic());
+
+        var paragraphProperties = new ParagraphProperties(
+            new SpacingBetweenLines
+            {
+                Before = before.ToString(CultureInfo.InvariantCulture),
+                After = after.ToString(CultureInfo.InvariantCulture)
+            });
+
+        if (outlineLevel.HasValue)
+        {
+            paragraphProperties.Append(new OutlineLevel { Val = outlineLevel.Value });
+            paragraphProperties.Append(new KeepNext());
+        }
+
+        styles.Append(new Style(
+            new StyleName { Val = name },
+            new BasedOn { Val = "Normal" },
+            paragraphProperties,
+            runProperties)
+        {
+            Type = StyleValues.Paragraph,
+            StyleId = id
+        });
+    }
+
+    private static void ConfigureFieldsToUpdate(MainDocumentPart mainPart)
+    {
+        var settingsPart = mainPart.DocumentSettingsPart ?? mainPart.AddNewPart<DocumentSettingsPart>();
+        settingsPart.Settings ??= new Settings();
+        settingsPart.Settings.UpdateFieldsOnOpen = new UpdateFieldsOnOpen { Val = true };
+        settingsPart.Settings.Save();
+    }
+
+    private static void SetDocumentProperties(
+        WordprocessingDocument document,
+        WordRichDocumentDefinition definition)
+    {
+        var properties = document.PackageProperties;
+        properties.Title = definition.Title;
+        if (definition.Metadata is null) return;
+
+        properties.Subject = definition.Metadata.Subject;
+        properties.Creator = definition.Metadata.Author;
+        properties.Keywords = definition.Metadata.Keywords;
+        properties.Description = definition.Metadata.Description;
+    }
+
+    private static int NextCommentId(Comments comments)
+    {
+        return comments.Elements<Comment>()
+            .Select(comment => int.TryParse(comment.Id?.Value, out var id) ? id : 0)
+            .DefaultIfEmpty(-1)
+            .Max() + 1;
+    }
+
+    private static int NextNoteId(IEnumerable<int> existingIds) =>
+        Math.Max(1, existingIds.DefaultIfEmpty(0).Max() + 1);
+
+    private static int NextRevisionId(Document document) =>
+        document.Descendants<InsertedRun>()
+            .Select(item => item.Id?.Value ?? 0)
+            .Concat(document.Descendants<DeletedRun>().Select(item => item.Id?.Value ?? 0))
+            .DefaultIfEmpty(0)
+            .Max() + 1;
+
+    private static int CountOccurrences(string source, string value)
+    {
+        var count = 0;
+        var position = 0;
+        while ((position = source.IndexOf(value, position, StringComparison.Ordinal)) >= 0)
+        {
+            count++;
+            position += value.Length;
+        }
+
+        return count;
+    }
+
+    private static HighlightColorValues ParseHighlight(string value) =>
+        value.Trim().ToLowerInvariant() switch
+        {
+            "yellow" => HighlightColorValues.Yellow,
+            "green" => HighlightColorValues.Green,
+            "cyan" => HighlightColorValues.Cyan,
+            "magenta" => HighlightColorValues.Magenta,
+            "blue" => HighlightColorValues.Blue,
+            "red" => HighlightColorValues.Red,
+            "darkblue" => HighlightColorValues.DarkBlue,
+            "darkcyan" => HighlightColorValues.DarkCyan,
+            "darkgreen" => HighlightColorValues.DarkGreen,
+            "darkmagenta" => HighlightColorValues.DarkMagenta,
+            "darkred" => HighlightColorValues.DarkRed,
+            "darkyellow" => HighlightColorValues.DarkYellow,
+            "darkgray" => HighlightColorValues.DarkGray,
+            "lightgray" => HighlightColorValues.LightGray,
+            "black" => HighlightColorValues.Black,
+            "white" => HighlightColorValues.White,
+            _ => throw new WordDocumentException("Unsupported highlight color.")
+        };
+
+    private static string NormalizeHexColor(string color)
+    {
+        var normalized = color.Trim().TrimStart('#');
+        if (!Regex.IsMatch(normalized, "^[0-9A-Fa-f]{6}$", RegexOptions.CultureInvariant))
+        {
+            throw new WordDocumentException("Text color must be a six-digit hexadecimal RGB value.");
+        }
+
+        return normalized.ToUpperInvariant();
+    }
+
+    private static void ValidateDefinition(WordRichDocumentDefinition definition)
+    {
+        if (string.IsNullOrWhiteSpace(definition.Title) || definition.Title.Length > WordDocumentService.MaximumParagraphCharacters)
+        {
+            throw new WordDocumentException("A valid document title is required.");
+        }
+
+        if (definition.Paragraphs is null || definition.Paragraphs.Count > MaximumBlocks)
+        {
+            throw new WordDocumentException("The document must contain a paragraph collection of at most 5,000 items.");
+        }
+
+        if ((definition.Tables?.Count ?? 0) > 200)
+        {
+            throw new WordDocumentException("A rich document may contain at most 200 tables in this release.");
+        }
+
+        foreach (var paragraph in definition.Paragraphs)
+        {
+            if (paragraph.Text is null || paragraph.Text.Length > WordDocumentService.MaximumParagraphCharacters)
+            {
+                throw new WordDocumentException("Paragraph text is null or exceeds the supported limit.");
+            }
+
+            if (paragraph.Text.Any(char.IsControl))
+            {
+                throw new WordDocumentException("Paragraph text cannot contain control characters.");
+            }
+
+            if (paragraph.Runs?.Count > MaximumRunsPerParagraph)
+            {
+                throw new WordDocumentException("A paragraph contains too many runs.");
+            }
+
+            if (paragraph.SpacingBeforePoints is < 0 or > 1000
+                || paragraph.SpacingAfterPoints is < 0 or > 1000)
+            {
+                throw new WordDocumentException("Paragraph spacing must be between 0 and 1,000 points.");
+            }
+        }
+
+        if (definition.PageLayout is not null)
+        {
+            ValidatePageLayout(definition.PageLayout);
+        }
+
+        foreach (var table in definition.Tables ?? Array.Empty<WordTableDefinition>())
+        {
+            if (table.Rows is null || table.Rows.Any(row => row.Cells is null))
+            {
+                throw new WordDocumentException("Table rows and cells cannot be null.");
+            }
+
+            if (table.Rows.Any(row => row.Cells.Any(cell => cell is null || cell.Length > 50_000)))
+            {
+                throw new WordDocumentException("Table cell text is invalid or too long.");
+            }
+        }
+
+        if (definition.HeaderText?.Length > 20_000 || definition.FooterText?.Length > 20_000)
+        {
+            throw new WordDocumentException("Header or footer text exceeds the supported limit.");
+        }
+    }
+
+    private static void ValidatePageLayout(WordPageLayout layout)
+    {
+        var dimensions = new[]
+        {
+            layout.WidthInches,
+            layout.HeightInches,
+            layout.TopMarginInches,
+            layout.RightMarginInches,
+            layout.BottomMarginInches,
+            layout.LeftMarginInches
+        };
+
+        if (dimensions.Any(value => !double.IsFinite(value)))
+        {
+            throw new WordDocumentException("Page dimensions and margins must be finite numbers.");
+        }
+
+        if (layout.WidthInches is < 3 or > 22
+            || layout.HeightInches is < 3 or > 22
+            || dimensions.Skip(2).Any(value => value is < 0 or > 5))
+        {
+            throw new WordDocumentException("Page dimensions or margins are outside supported limits.");
+        }
+
+        if (layout.LeftMarginInches + layout.RightMarginInches >= layout.WidthInches
+            || layout.TopMarginInches + layout.BottomMarginInches >= layout.HeightInches)
+        {
+            throw new WordDocumentException("Page margins leave no printable content area.");
+        }
+    }
+
+    private static int ToTwips(double inches) =>
+        checked((int)Math.Round(inches * TwipsPerInch, MidpointRounding.AwayFromZero));
+
+    private static MainDocumentPart GetMainPart(WordprocessingDocument document) =>
+        document.MainDocumentPart
+        ?? throw new WordDocumentException("The package has no main document part.");
+
+    private static string NormalizeDestination(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            throw new WordDocumentException("A destination path is required.");
+        }
+
+        var fullPath = Path.GetFullPath(path);
+        if (!string.Equals(Path.GetExtension(fullPath), ".docx", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new WordDocumentException("The rich document writer accepts .docx files only.");
+        }
+
+        return fullPath;
+    }
+
+    private static string NormalizeExistingDocx(string path)
+    {
+        var fullPath = NormalizeDestination(path);
+        if (!File.Exists(fullPath))
+        {
+            throw new WordDocumentException("The DOCX document does not exist.");
+        }
+
+        return fullPath;
+    }
+
+    private static string CreateTemporaryPath(string fullPath)
+    {
+        var directory = Path.GetDirectoryName(fullPath)!;
+        return Path.Combine(directory, $".{Path.GetFileName(fullPath)}.{Guid.NewGuid():N}.tmp");
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+}
