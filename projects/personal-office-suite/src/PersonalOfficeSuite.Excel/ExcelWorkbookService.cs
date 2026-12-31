@@ -1,0 +1,268 @@
+using System.Globalization;
+using DocumentFormat.OpenXml;
+using DocumentFormat.OpenXml.Packaging;
+using DocumentFormat.OpenXml.Spreadsheet;
+
+namespace PersonalOfficeSuite.Excel;
+
+/// <summary>
+/// Initial XLSX package engine. It writes and reads literal cell values and stores formulas.
+/// Formula evaluation is deliberately not claimed by this package adapter.
+/// </summary>
+public sealed class ExcelWorkbookService
+{
+    private const long MaximumWorkbookBytes = 32L * 1024 * 1024;
+    private const int MaximumWorksheets = 128;
+    private const int MaximumRows = 1_048_576;
+    private const int MaximumColumns = 16_384;
+    private const int MaximumCellTextLength = 32_767;
+
+    public void Create(string path, string worksheetName = "Sheet1", bool overwrite = false)
+    {
+        var destination = NormalizeDestination(path);
+        ValidateWorksheetName(worksheetName);
+        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+        if (File.Exists(destination) && !overwrite)
+            throw new ExcelWorkbookException("Destination exists; set overwrite=true to replace it.");
+
+        var temporary = TemporaryPath(destination);
+        try
+        {
+            using (var document = SpreadsheetDocument.Create(temporary, SpreadsheetDocumentType.Workbook))
+            {
+                var workbookPart = document.AddWorkbookPart();
+                workbookPart.Workbook = new Workbook();
+                var worksheetPart = workbookPart.AddNewPart<WorksheetPart>();
+                worksheetPart.Worksheet = new Worksheet(new SheetData());
+                var sheets = workbookPart.Workbook.AppendChild(new Sheets());
+                sheets.Append(new Sheet
+                {
+                    Id = workbookPart.GetIdOfPart(worksheetPart),
+                    SheetId = 1U,
+                    Name = worksheetName
+                });
+                workbookPart.Workbook.Save();
+            }
+            Validate(temporary);
+            File.Move(temporary, destination, overwrite);
+        }
+        catch (ExcelWorkbookException) { throw; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OpenXmlPackageException or ArgumentException)
+        {
+            throw new ExcelWorkbookException("The XLSX workbook could not be created.", ex);
+        }
+        finally { TryDelete(temporary); }
+    }
+
+    public void SetText(string path, string worksheetName, string cellReference, string value)
+    {
+        if (value is null || value.Length > MaximumCellTextLength || value.Any(char.IsControl))
+            throw new ExcelWorkbookException("Cell text is invalid or exceeds 32,767 characters.");
+        Mutate(path, worksheetName, cellReference, cell =>
+        {
+            cell.CellFormula = null;
+            cell.CellValue = null;
+            cell.DataType = CellValues.InlineString;
+            cell.InlineString = new InlineString(new Text(value) { Space = SpaceProcessingModeValues.Preserve });
+        });
+    }
+
+    public void SetNumber(string path, string worksheetName, string cellReference, double value)
+    {
+        if (!double.IsFinite(value))
+            throw new ExcelWorkbookException("Numeric cell values must be finite.");
+        Mutate(path, worksheetName, cellReference, cell =>
+        {
+            cell.CellFormula = null;
+            cell.InlineString = null;
+            cell.DataType = CellValues.Number;
+            cell.CellValue = new CellValue(value.ToString("R", CultureInfo.InvariantCulture));
+        });
+    }
+
+    public void SetBoolean(string path, string worksheetName, string cellReference, bool value)
+    {
+        Mutate(path, worksheetName, cellReference, cell =>
+        {
+            cell.CellFormula = null;
+            cell.InlineString = null;
+            cell.DataType = CellValues.Boolean;
+            cell.CellValue = new CellValue(value ? "1" : "0");
+        });
+    }
+
+    public void SetFormula(string path, string worksheetName, string cellReference, string formula)
+    {
+        if (string.IsNullOrWhiteSpace(formula) || formula.Length > 8192 ||
+            formula[0] == '=' || formula.Any(char.IsControl))
+            throw new ExcelWorkbookException("Formula must be non-empty, bounded, and omit the leading '='.");
+        Mutate(path, worksheetName, cellReference, cell =>
+        {
+            cell.DataType = null;
+            cell.InlineString = null;
+            cell.CellValue = null;
+            cell.CellFormula = new CellFormula(formula);
+        });
+    }
+
+    public IReadOnlyList<ExcelCellSnapshot> ReadCells(string path, string worksheetName)
+    {
+        var fullPath = NormalizeExisting(path);
+        try
+        {
+            using var document = SpreadsheetDocument.Open(fullPath, false);
+            var workbook = document.WorkbookPart?.Workbook
+                ?? throw new ExcelWorkbookException("Workbook part is missing.");
+            var sheet = workbook.Sheets?.Elements<Sheet>()
+                .SingleOrDefault(item => string.Equals(item.Name?.Value, worksheetName, StringComparison.Ordinal))
+                ?? throw new ExcelWorkbookException("Worksheet was not found.");
+            var worksheet = (WorksheetPart)document.WorkbookPart!.GetPartById(sheet.Id!);
+            return worksheet.Worksheet.GetFirstChild<SheetData>()?.Elements<Row>()
+                .SelectMany(row => row.Elements<Cell>())
+                .Select(cell => new ExcelCellSnapshot(
+                    cell.CellReference?.Value ?? string.Empty,
+                    cell.DataType?.Value.ToString() ?? (cell.CellFormula is null ? "Number" : "Formula"),
+                    cell.CellFormula?.Text,
+                    cell.InlineString?.InnerText ?? cell.CellValue?.Text))
+                .ToArray() ?? Array.Empty<ExcelCellSnapshot>();
+        }
+        catch (ExcelWorkbookException) { throw; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OpenXmlPackageException or InvalidOperationException)
+        {
+            throw new ExcelWorkbookException("The XLSX workbook could not be read.", ex);
+        }
+    }
+
+    public IReadOnlyList<string> Validate(string path)
+    {
+        var fullPath = NormalizeExisting(path);
+        if (new FileInfo(fullPath).Length > MaximumWorkbookBytes)
+            throw new ExcelWorkbookException("Workbook exceeds the 32 MiB input limit.");
+        try
+        {
+            using var document = SpreadsheetDocument.Open(fullPath, false);
+            var workbook = document.WorkbookPart?.Workbook
+                ?? throw new ExcelWorkbookException("Workbook part is missing.");
+            var sheets = workbook.Sheets?.Elements<Sheet>().ToArray() ?? [];
+            if (sheets.Length is < 1 or > MaximumWorksheets)
+                throw new ExcelWorkbookException("Workbook must contain between 1 and 128 worksheets.");
+            if (sheets.Select(sheet => sheet.Name?.Value).Distinct(StringComparer.OrdinalIgnoreCase).Count() != sheets.Length)
+                throw new ExcelWorkbookException("Worksheet names must be unique without regard to case.");
+            foreach (var sheet in sheets)
+            {
+                if (sheet.Id?.Value is null || !document.WorkbookPart!.Parts.Any(part => part.RelationshipId == sheet.Id.Value))
+                    throw new ExcelWorkbookException("Worksheet relationship is invalid.");
+                ValidateWorksheetName(sheet.Name?.Value ?? string.Empty);
+            }
+            var errors = new OpenXmlValidator().Validate(document).Take(20)
+                .Select(error => error.Description ?? "Unknown Open XML validation error.").ToArray();
+            return errors;
+        }
+        catch (ExcelWorkbookException) { throw; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OpenXmlPackageException)
+        {
+            throw new ExcelWorkbookException("The XLSX package is invalid.", ex);
+        }
+    }
+
+    private void Mutate(string path, string worksheetName, string reference, Action<Cell> update)
+    {
+        var fullPath = NormalizeExisting(path);
+        ValidateWorksheetName(worksheetName);
+        var (rowIndex, columnIndex) = ParseCellReference(reference);
+        var temporary = TemporaryPath(fullPath);
+        try
+        {
+            File.Copy(fullPath, temporary);
+            using (var document = SpreadsheetDocument.Open(temporary, true))
+            {
+                var workbook = document.WorkbookPart?.Workbook
+                    ?? throw new ExcelWorkbookException("Workbook part is missing.");
+                var sheet = workbook.Sheets?.Elements<Sheet>()
+                    .SingleOrDefault(item => string.Equals(item.Name?.Value, worksheetName, StringComparison.Ordinal))
+                    ?? throw new ExcelWorkbookException("Worksheet was not found.");
+                var worksheetPart = (WorksheetPart)document.WorkbookPart!.GetPartById(sheet.Id!);
+                var data = worksheetPart.Worksheet.GetFirstChild<SheetData>()
+                    ?? worksheetPart.Worksheet.AppendChild(new SheetData());
+                var row = data.Elements<Row>().SingleOrDefault(item => item.RowIndex?.Value == rowIndex)
+                    ?? data.AppendChild(new Row { RowIndex = rowIndex });
+                var cell = row.Elements<Cell>().SingleOrDefault(item => item.CellReference?.Value == reference)
+                    ?? row.AppendChild(new Cell { CellReference = reference });
+                update(cell);
+                worksheetPart.Worksheet.Save();
+            }
+            var errors = Validate(temporary);
+            if (errors.Count > 0)
+                throw new ExcelWorkbookException("The edited workbook failed Open XML validation: " + string.Join(" | ", errors.Take(5)));
+            File.Move(temporary, fullPath, true);
+        }
+        catch (ExcelWorkbookException) { throw; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OpenXmlPackageException or InvalidOperationException)
+        {
+            throw new ExcelWorkbookException("The XLSX edit failed; the original workbook was not replaced.", ex);
+        }
+        finally { TryDelete(temporary); }
+    }
+
+    private static (uint Row, int Column) ParseCellReference(string reference)
+    {
+        if (string.IsNullOrWhiteSpace(reference) || reference.Length > 8)
+            throw new ExcelWorkbookException("Cell reference is invalid.");
+        var split = 0;
+        while (split < reference.Length && char.IsAsciiLetter(reference[split])) split++;
+        if (split == 0 || split == reference.Length ||
+            !uint.TryParse(reference[split..], NumberStyles.None, CultureInfo.InvariantCulture, out var row) ||
+            row is < 1 or > MaximumRows)
+            throw new ExcelWorkbookException("Cell reference is outside worksheet bounds.");
+        var column = 0;
+        foreach (var character in reference[..split].ToUpperInvariant())
+        {
+            if (character is < 'A' or > 'Z') throw new ExcelWorkbookException("Cell reference is invalid.");
+            column = checked(column * 26 + character - 'A' + 1);
+        }
+        if (column > MaximumColumns) throw new ExcelWorkbookException("Cell reference exceeds XFD.");
+        return (row, column);
+    }
+
+    private static void ValidateWorksheetName(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name.Length > 31 ||
+            name.IndexOfAny(['[', ']', ':', '*', '?', '/', '\\']) >= 0 ||
+            name[0] == '\'' || name[^1] == '\'' ||
+            name.Any(char.IsControl))
+            throw new ExcelWorkbookException("Worksheet names must follow Excel's 31-character naming rules.");
+    }
+
+    private static string NormalizeDestination(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !string.Equals(Path.GetExtension(path), ".xlsx", StringComparison.OrdinalIgnoreCase))
+            throw new ExcelWorkbookException("Only .xlsx destinations are supported by this engine slice.");
+        return Path.GetFullPath(path);
+    }
+
+    private static string NormalizeExisting(string path)
+    {
+        var full = NormalizeDestination(path);
+        if (!File.Exists(full)) throw new ExcelWorkbookException("Workbook does not exist.");
+        if (new FileInfo(full).Length > MaximumWorkbookBytes) throw new ExcelWorkbookException("Workbook exceeds the 32 MiB input limit.");
+        return full;
+    }
+
+    private static string TemporaryPath(string path) =>
+        Path.Combine(Path.GetDirectoryName(path)!, $".{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp.xlsx");
+
+    private static void TryDelete(string path)
+    {
+        try { if (File.Exists(path)) File.Delete(path); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+}
+
+public sealed record ExcelCellSnapshot(string Reference, string Type, string? Formula, string? Value);
+
+public sealed class ExcelWorkbookException : Exception
+{
+    public ExcelWorkbookException(string message) : base(message) { }
+    public ExcelWorkbookException(string message, Exception innerException) : base(message, innerException) { }
+}
