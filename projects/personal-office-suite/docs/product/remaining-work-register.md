@@ -13,7 +13,8 @@
 | Word basic DOCX and CLI | PR #5 merged; controlled create/read/append/validate workflow and package-safety guards passed | Basic text workflow only; no general DOCX preservation or Word parity |
 | Word rich DOCX | PR #10 merged; exact-head build, CLI, OpenXmlValidator, controlled rich mutation/preservation and LibreOffice PDF render smoke passed | Rich DOCX subset only. No full editor, advanced pagination, full field/reference model, arbitrary package preservation or Microsoft Word rendering parity |
 | Excel initial XLSX package | PR #7 merged; workbook/worksheet and literal text, numeric and Boolean cell round-trip plus package validation passed | Does not establish complete workbook semantics or UI |
-| Excel bounded formula kernel | PR #11 merged; parser/AST, typed values, operators, references/ranges, dependency/cycle handling, starter function subset and cached-result persistence implemented and tested | Not full Excel semantics: date/time system, full coercion/locale, cross-sheet/defined-name/structured refs, dynamic arrays, volatile/iterative calculation, complete function catalogue and differential conformance remain open |
+| Excel bounded formula kernel | PR #11 merged; parser/AST, typed values, operators, same-sheet references/ranges, dependency/cycle handling, starter function subset and cached-result persistence implemented and tested | Not full Excel semantics: date/time system, broad coercion/locale, cross-sheet/defined-name/structured refs, dynamic arrays, volatile/iterative calculation, complete function catalogue and differential conformance remain open |
+| Excel aggregate argument coercion | PR #21 under review; internal exact-head tests cover scalar-versus-cell/range behavior for SUM, AVERAGE, MIN, MAX, COUNT, COUNTA and COUNTBLANK using Microsoft function examples as acceptance fixtures | Bounded compatibility subset only; operator comparison coercion, logical functions, date values, arrays, errors beyond tested cases and named release differential corpus remain open |
 | Plugin package manager v1 | PR #15 merged; signed `.posplug` build, RSA-PSS verification, trust store, bounded archive checks, local install/list/uninstall CLI and adversarial lifecycle tests passed on exact PR head | Packages remain InstalledDisabled. No sandboxed runtime, permission enforcement/broker, consent UX, enable/activate, update channel, remote repository or rollback transaction |
 | PowerPoint / Outlook / OneNote / Access | Registered as planned engines | No executable product implementation yet |
 
@@ -255,7 +256,7 @@ Each pass must identify reviewer, exact commit SHA, test run URL, result and ope
 | Local resource store v1 | PR #18 merged; exact code-head storage tests and .NET/API checks passed, with final delivery-register/catalog validation successful; content addressing, immutable versions, manifest inspection, optimistic concurrency, idempotency, integrity and adversarial path/metadata tests passed | File-backed single-host prototype only; no SQLite/PostgreSQL server repository, object storage, authZ, at-rest encryption, backup/restore, garbage collection or public API/MCP integration |
 | PowerPoint / Outlook / OneNote / Access | Registered as planned engines | No executable engine yet |
 
-Useful merged PRs:
+Useful merged PRs and active reviews:
 - [PR #5 — foundation and initial Word engine](https://github.com/tcoin5007-creator/random-code-lab/pull/5)
 - [PR #7 — initial Excel XLSX package engine](https://github.com/tcoin5007-creator/random-code-lab/pull/7)
 - [PR #10 — rich Word DOCX engine](https://github.com/tcoin5007-creator/random-code-lab/pull/10)
@@ -264,6 +265,7 @@ Useful merged PRs:
 - [PR #15 — signed plugin package manager v1](https://github.com/tcoin5007-creator/random-code-lab/pull/15)
 - [PR #16 — delivery register refresh after plugin package manager](https://github.com/tcoin5007-creator/random-code-lab/pull/16)
 - [PR #18 — local versioned resource store](https://github.com/tcoin5007-creator/random-code-lab/pull/18)
+- [PR #21 — Excel aggregate coercion correction](https://github.com/tcoin5007-creator/random-code-lab/pull/21)
 
 A feature is promoted only when its exact current PR head passes the relevant workflow set; successful historical source-branch CI is evidence, not a substitute for new-head verification. PR #15 exact-head evidence: [plugin lifecycle/security CI](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53020254060), [.NET API/contracts](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53020254054), [repository boundary/catalog](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53020254025), [Word regression/render smoke](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53020254142), and [parent-project Python test matrix](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53020254017). The local resource store's exact code-head gates are [storage contract/security tests](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53022088391) and [.NET API/contracts](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53022088383); final delivery-register/catalog validation passed at [this head](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53022184743).
 
