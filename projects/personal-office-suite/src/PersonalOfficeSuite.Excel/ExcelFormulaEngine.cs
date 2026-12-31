@@ -536,7 +536,7 @@ public sealed class ExcelFormulaEngine
             case "ROUNDDOWN":
                 return Round(arguments, RoundMode.Down);
             case "MOD":
-                return TwoNumbers(arguments, (a, b) => b == 0 ? double.NaN : a - b * Math.Floor(a / b));
+                return Mod(arguments);
             case "POWER":
                 return TwoNumbers(arguments, Math.Pow);
             case "LEN":
@@ -617,6 +617,19 @@ public sealed class ExcelFormulaEngine
         if (!TryNumber(arguments[0].AsScalar(), out var left, out var leftError)) return leftError;
         if (!TryNumber(arguments[1].AsScalar(), out var right, out var rightError)) return rightError;
         var result = operation(left, right);
+        return double.IsFinite(result) ? ExcelValue.FromNumber(result) : ExcelValue.Error("#NUM!");
+    }
+
+    private static ExcelValue Mod(IReadOnlyList<FormulaResult> arguments)
+    {
+        if (arguments.Count != 2) return ExcelValue.Error("#VALUE!");
+        if (!TryNumber(arguments[0].AsScalar(), out var dividend, out var dividendError))
+            return dividendError;
+        if (!TryNumber(arguments[1].AsScalar(), out var divisor, out var divisorError))
+            return divisorError;
+        if (divisor == 0) return ExcelValue.Error("#DIV/0!");
+
+        var result = dividend - divisor * Math.Floor(dividend / divisor);
         return double.IsFinite(result) ? ExcelValue.FromNumber(result) : ExcelValue.Error("#NUM!");
     }
 
