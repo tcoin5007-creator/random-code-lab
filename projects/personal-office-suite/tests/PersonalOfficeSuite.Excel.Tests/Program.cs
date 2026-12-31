@@ -385,6 +385,27 @@ try
             "A1",
             new ExcelCellStyleDefinition(FillColorArgb: "NOT-A-COLOR")),
         "Invalid style colors must be rejected.");
+    ExpectExcelException(
+        () => styleService.ApplyStyle(
+            stylePath,
+            "Report",
+            "A1",
+            new ExcelCellStyleDefinition(BorderColorArgb: "FF112233")),
+        "A border color without a border style must be rejected instead of silently ignored.");
+    ExpectExcelException(
+        () => styleService.ApplyStyle(
+            stylePath,
+            "Report",
+            "A1",
+            new ExcelCellStyleDefinition(NumberFormatCode: "   ")),
+        "A whitespace-only custom number format must be rejected instead of silently ignored.");
+    ExpectExcelException(
+        () => styleService.ApplyStyle(
+            stylePath,
+            "Report",
+            "A1",
+            new ExcelCellStyleDefinition(FontName: "   ")),
+        "A whitespace-only font name must be rejected instead of silently ignored.");
     Require(
         HashFile(stylePath).SequenceEqual(beforeInvalidStyle),
         "Rejected style operations must leave the original workbook unchanged.");
