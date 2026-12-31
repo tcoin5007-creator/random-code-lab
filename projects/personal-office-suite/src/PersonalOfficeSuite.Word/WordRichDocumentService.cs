@@ -838,6 +838,11 @@ public sealed class WordRichDocumentService
 
         paragraph.Append(properties);
 
+        if (model.OutlineLevel is < 0 or > 8)
+        {
+            throw new WordDocumentException("Outline level must be between 0 and 8.");
+        }
+
         if (model.Runs is { Count: > 0 })
         {
             if (model.Runs.Count > MaximumRunsPerParagraph)
@@ -1090,11 +1095,12 @@ public sealed class WordRichDocumentService
             level.Append(new RunProperties(new RunFonts { Ascii = "Symbol", HighAnsi = "Symbol" }));
         }
 
-        var abstractNumber = new AbstractNum(level)
+        var abstractNumber = new AbstractNum
         {
             AbstractNumberId = abstractId
         };
         abstractNumber.Append(new MultiLevelType { Val = MultiLevelValues.SingleLevel });
+        abstractNumber.Append(level);
         var firstNumberingInstance = numbering.Elements<NumberingInstance>().FirstOrDefault();
         if (firstNumberingInstance is null)
         {
@@ -1510,13 +1516,29 @@ public sealed class WordRichDocumentService
                 throw new WordDocumentException("Table rows and cells cannot be null.");
             }
 
-            if (table.Rows.Any(row => row.Cells.Any(cell => cell is null || cell.Length > 50_000)))
+            if (table.Rows.Count is < 1 or > MaximumTableRows
+                || table.Rows.Any(row => row.Cells.Count is < 1 or > MaximumTableColumns
+                    || row.Cells.Any(cell => cell is null || cell.Length > 50_000
+                        || cell.Any(char.IsControl))))
             {
-                throw new WordDocumentException("Table cell text is invalid or too long.");
+                throw new WordDocumentException("Table row count, column count, or cell text is outside supported limits.");
+            }
+
+            var expectedColumns = table.Rows[0].Cells.Count;
+            if (table.Rows.Any(row => row.Cells.Count != expectedColumns))
+            {
+                throw new WordDocumentException("Every table row must have exactly the same column count.");
+            }
+
+            if (table.ColumnWidthsTwips is not null
+                && (table.ColumnWidthsTwips.Count != expectedColumns
+                    || table.ColumnWidthsTwips.Any(width => width is < 100 or > 20_000)))
+            {
+                throw new WordDocumentException("Table column widths must be between 100 and 20,000 twips and match the number of columns.");
             }
         }
 
-        if (definition.HeaderText?.Length > 20_000 || definition.FooterText?.Length > 20_000)
+        if (definition.HeaderText?.Length is > 20_000 || definition.FooterText?.Length is > 20_000)
         {
             throw new WordDocumentException("Header or footer text exceeds the supported limit.");
         }
