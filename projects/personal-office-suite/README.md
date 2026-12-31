@@ -1,6 +1,6 @@
 # Personal Office Suite
 
-**Project status:** Phase 1 — shared-core API scaffold and first Word Engine DOCX slice  
+**Project status:** Phase 2 in progress — shared core, Word DOCX slices and initial Excel XLSX package slice  
 **Repository location:** `projects/personal-office-suite/`  
 **Repository:** `tcoin5007-creator/random-code-lab`
 
@@ -96,4 +96,4 @@ Empty implementation directories are created only when their first owned artifac
 
 ## Current implementation status
 
-The current project branch includes a minimal .NET 10 API host, a shared engine descriptor contract, an independent Word Engine DOCX library, and a local `pos-word` CLI for create/read/append/validate operations. The first Word slice includes Open XML round-trip/preservation and package-safety tests, plus a LibreOffice-rendered visual regression test. It is not a full Word replacement. Excel, PowerPoint, Outlook, OneNote and Access remain planned; Word's broader tables, review, references, media, page-layout and legacy-format capabilities also remain incomplete. Product capabilities must be introduced with source, tests, documentation and compatibility evidence.
+The project includes a minimal .NET 10 API host, shared engine contracts, a Word DOCX library/CLI and a separate Excel XLSX package library. Word rich-authoring work is under review in a dedicated PR. The first Excel slice creates a workbook, writes and reads literal text/numeric/boolean cells, stores formula text, and validates the Open XML package. It does not calculate formulas and is not a complete Excel replacement. The remaining Excel calculation, function, formatting, chart, pivot, import/export and UI capabilities remain incomplete. PowerPoint, Outlook, OneNote and Access remain planned. Product capabilities must be introduced with source, tests, documentation and compatibility evidence.

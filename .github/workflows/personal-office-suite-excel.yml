@@ -1,0 +1,39 @@
+name: Personal Office Suite Excel Engine verification
+
+on:
+  push:
+    branches: ["pos/**"]
+    paths:
+      - "projects/personal-office-suite/src/PersonalOfficeSuite.Excel/**"
+      - "projects/personal-office-suite/tests/PersonalOfficeSuite.Excel.Tests/**"
+      - ".github/workflows/personal-office-suite-excel.yml"
+  pull_request:
+    branches: [main, "pos/**"]
+    paths:
+      - "projects/personal-office-suite/src/PersonalOfficeSuite.Excel/**"
+      - "projects/personal-office-suite/tests/PersonalOfficeSuite.Excel.Tests/**"
+      - ".github/workflows/personal-office-suite-excel.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pos-excel-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  xlsx-roundtrip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: projects/personal-office-suite
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: "10.0.405"
+      - name: Restore and build Excel tests
+        run: dotnet build tests/PersonalOfficeSuite.Excel.Tests/PersonalOfficeSuite.Excel.Tests.csproj --configuration Release
+      - name: Run XLSX contract checks
+        run: dotnet run --project tests/PersonalOfficeSuite.Excel.Tests/PersonalOfficeSuite.Excel.Tests.csproj --configuration Release --no-build

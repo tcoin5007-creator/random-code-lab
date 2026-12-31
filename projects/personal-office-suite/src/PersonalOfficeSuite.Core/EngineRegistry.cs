@@ -11,7 +11,7 @@ public static class EngineRegistry
         Array.AsReadOnly<EngineDescriptor>(
         [
             new("word", "Word Engine", "partial", "0.1", "Initial DOCX create/read/append slice; full engine remains in progress."),
-            new("excel", "Excel Engine", "planned", "0.1", "Workbooks, calculation and data analysis."),
+            new("excel", "Excel Engine", "partial", "0.1", "Initial XLSX workbook/cell package slice; calculation and full engine remain in progress."),
             new("powerpoint", "PowerPoint Engine", "planned", "0.1", "Slide authoring and presentation."),
             new("outlook", "Outlook Engine", "planned", "0.1", "Email, calendar, contacts and tasks."),
             new("onenote", "OneNote Engine", "planned", "0.1", "Notebook and free-form note management."),
