@@ -48,33 +48,31 @@ public static class PluginPackageDigest
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var nameBytes = Encoding.UTF8.GetBytes(entry.FullName);
-                Span<byte> nameLength = stackalloc byte[4];
+                var nameLength = new byte[4];
                 BinaryPrimitives.WriteInt32BigEndian(nameLength, nameBytes.Length);
                 hash.AppendData(nameLength);
                 hash.AppendData(nameBytes);
 
+                var sizeBuffer = new byte[8];
+                BinaryPrimitives.WriteInt64BigEndian(sizeBuffer, entry.Length);
+                hash.AppendData(sizeBuffer);
+
                 using var stream = entry.Open();
-                Span<byte> buffer = stackalloc byte[64 * 1024];
-                Span<byte> sizeBuffer = stackalloc byte[8];
+                var buffer = new byte[64 * 1024];
                 long bytesRead = 0;
                 while (true)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    var read = await stream.ReadAsync(buffer.ToArray(), cancellationToken).ConfigureAwait(false);
+                    var read = await stream.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false);
                     if (read == 0) break;
                     bytesRead = checked(bytesRead + read);
                     if (bytesRead > PluginPackageLimits.MaximumEntryBytes)
                         throw new PluginPackageException("Plugin package entry exceeds its 64 MiB limit.");
-                    hash.AppendData(buffer[..read]);
+                    hash.AppendData(buffer.AsSpan(0, read));
                 }
 
                 if (bytesRead != entry.Length)
                     throw new PluginPackageException("Plugin ZIP entry length did not match its declared size.");
-
-                BinaryPrimitives.WriteInt64BigEndian(sizeBuffer, bytesRead);
-                // Include the actual uncompressed length after the content. The entry name is
-                // already length-delimited, so package concatenation cannot be ambiguous.
-                hash.AppendData(sizeBuffer);
             }
 
             return hash.GetHashAndReset();
