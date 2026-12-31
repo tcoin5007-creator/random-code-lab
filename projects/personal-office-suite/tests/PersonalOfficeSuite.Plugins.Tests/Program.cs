@@ -71,11 +71,6 @@ static JsonSerializerOptions PluginJsonOptions() => new()
     MaxDepth = 16
 };
 
-sealed class MemoryTrustStore(IReadOnlyDictionary<string, string> keys) : IPluginTrustStore
-{
-    public bool TryGetTrustedPublicKey(string keyId, out string publicKeyPem) =>
-        keys.TryGetValue(keyId, out publicKeyPem!);
-}
 
 var root = Path.Combine(Path.GetTempPath(), "pos-plugin-tests-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(root);
@@ -216,4 +211,10 @@ finally
     try { Directory.Delete(root, recursive: true); }
     catch (IOException) { }
     catch (UnauthorizedAccessException) { }
+}
+
+sealed class MemoryTrustStore(IReadOnlyDictionary<string, string> keys) : IPluginTrustStore
+{
+    public bool TryGetTrustedPublicKey(string keyId, out string publicKeyPem) =>
+        keys.TryGetValue(keyId, out publicKeyPem!);
 }
