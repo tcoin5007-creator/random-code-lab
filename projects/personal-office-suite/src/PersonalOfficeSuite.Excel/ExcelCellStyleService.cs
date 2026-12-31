@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
+using DocumentFormat.OpenXml.Validation;
 using DocumentFormat.OpenXml.Spreadsheet;
 
 namespace PersonalOfficeSuite.Excel;
@@ -136,14 +137,17 @@ public sealed class ExcelCellStyleService
             var fonts = stylesheet.Fonts?.Elements<Font>().ToArray() ?? [];
             var fills = stylesheet.Fills?.Elements<Fill>().ToArray() ?? [];
             var borders = stylesheet.Borders?.Elements<Border>().ToArray() ?? [];
-            var font = format.FontId?.Value < fonts.Length ? fonts[format.FontId.Value] : null;
-            var fill = format.FillId?.Value < fills.Length ? fills[format.FillId.Value] : null;
-            var border = format.BorderId?.Value < borders.Length ? borders[format.BorderId.Value] : null;
+            var fontId = checked((int)(format.FontId?.Value ?? 0U));
+            var font = fontId < fonts.Length ? fonts[fontId] : null;
+            var fillId = checked((int)(format.FillId?.Value ?? 0U));
+            var fill = fillId < fills.Length ? fills[fillId] : null;
+            var borderId = checked((int)(format.BorderId?.Value ?? 0U));
+            var border = borderId < borders.Length ? borders[borderId] : null;
             return [new ExcelCellStyleSnapshot(
                 reference.Reference,
                 cell.StyleIndex.Value,
-                font?.RunProperties?.FontName?.Val?.Value ?? font?.GetFirstChild<FontName>()?.Val?.Value,
-                font?.GetFirstChild<FontSize>()?.Val?.Value,
+                font?.GetFirstChild<FontName>()?.Val?.Value,
+                font?.GetFirstChild<FontSize>()?.Val?.Value.ToString(CultureInfo.InvariantCulture),
                 font?.Bold is not null,
                 font?.Italic is not null,
                 font?.GetFirstChild<Color>()?.Rgb?.Value,
@@ -209,8 +213,7 @@ public sealed class ExcelCellStyleService
 
         var index = FindOrAppend(cellFormats, format);
         stylesheet.Save();
-        if (index > uint.MaxValue) throw new ExcelWorkbookException("Cell style table exceeded its supported index space.");
-        return (uint)index;
+        return checked((uint)index);
     }
 
     private static void EnsureBaseStyles(Fonts fonts, Fills fills, Borders borders, CellStyleFormats styleFormats, CellFormats cellFormats)
@@ -276,12 +279,12 @@ public sealed class ExcelCellStyleService
         if (definition.FontName is null && definition.FontSizePoints is null && !definition.Bold && !definition.Italic
             && !definition.Underline && definition.FontColorArgb is null) return null;
         var font = new Font();
+        if (definition.FontName is not null) font.Append(new FontName { Val = definition.FontName });
         if (definition.Bold) font.Append(new Bold());
         if (definition.Italic) font.Append(new Italic());
-        if (definition.Underline) font.Append(new Underline { Val = UnderlineValues.Single });
-        if (definition.FontSizePoints is not null) font.Append(new FontSize { Val = definition.FontSizePoints.Value });
-        if (definition.FontName is not null) font.Append(new FontName { Val = definition.FontName });
         if (definition.FontColorArgb is not null) font.Append(new Color { Rgb = NormalizeArgb(definition.FontColorArgb) });
+        if (definition.FontSizePoints is not null) font.Append(new FontSize { Val = definition.FontSizePoints.Value });
+        if (definition.Underline) font.Append(new Underline { Val = UnderlineValues.Single });
         return font;
     }
 
