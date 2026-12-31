@@ -283,27 +283,57 @@ public sealed class PluginPackageStore
         var result = new List<InstalledPlugin>();
         foreach (var pluginDirectory in Directory.EnumerateDirectories(rootPath))
         {
+            EnsureNotReparsePoint(pluginDirectory, "Installed plugin ID directory");
             var pluginId = Path.GetFileName(pluginDirectory);
             if (!PluginValidation.IsPluginId(pluginId)) continue;
 
             foreach (var versionDirectory in Directory.EnumerateDirectories(pluginDirectory))
             {
+                EnsureNotReparsePoint(versionDirectory, "Installed plugin version directory");
                 var version = Path.GetFileName(versionDirectory);
                 if (!PluginValidation.IsVersion(version)) continue;
                 var metadataPath = Path.Combine(versionDirectory, "installation.json");
                 if (!File.Exists(metadataPath)) continue;
+                EnsureNotReparsePoint(metadataPath, "Installed plugin metadata file");
 
                 try
                 {
+                    var metadataInfo = new FileInfo(metadataPath);
+                    if (metadataInfo.Length is <= 0 or > 16 * 1024)
+                        throw new PluginPackageException($"Installed plugin metadata exceeds its size limit: {pluginId}@{version}.");
+
                     var metadata = JsonSerializer.Deserialize<InstalledPlugin>(
                         File.ReadAllText(metadataPath), PluginJson.Options);
+                    var expectedInstalledPath = Path.GetFullPath(versionDirectory);
+                    var recordedPathIsValid = metadata is not null
+                        && !string.IsNullOrWhiteSpace(metadata.InstalledPath)
+                        && string.Equals(
+                            Path.GetFullPath(metadata.InstalledPath),
+                            expectedInstalledPath,
+                            OperatingSystem.IsWindows()
+                                ? StringComparison.OrdinalIgnoreCase
+                                : StringComparison.Ordinal);
+                    var digestIsValid = metadata?.PackageDigest is { Length: 64 } digest
+                        && digest.All(Uri.IsHexDigit);
+
                     if (metadata is not null
                         && metadata.PluginId == pluginId
                         && metadata.Version == version
-                        && metadata.State == PluginInstallState.InstalledDisabled)
+                        && metadata.State == PluginInstallState.InstalledDisabled
+                        && recordedPathIsValid
+                        && digestIsValid
+                        && !string.IsNullOrWhiteSpace(metadata.Name)
+                        && !string.IsNullOrWhiteSpace(metadata.Publisher))
                         result.Add(metadata);
+                    else
+                        throw new PluginPackageException($"Installed plugin metadata failed integrity checks: {pluginId}@{version}.");
                 }
-                catch (Exception exception) when (exception is IOException or JsonException or UnauthorizedAccessException)
+                catch (PluginPackageException) { throw; }
+                catch (Exception exception) when (
+                    exception is IOException
+                    or JsonException
+                    or UnauthorizedAccessException
+                    or ArgumentException)
                 {
                     throw new PluginPackageException($"Installed plugin metadata is corrupt: {pluginId}@{version}.", exception);
                 }
