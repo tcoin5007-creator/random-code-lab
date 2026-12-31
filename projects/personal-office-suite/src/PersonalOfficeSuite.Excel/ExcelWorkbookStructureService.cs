@@ -434,14 +434,27 @@ public sealed class ExcelWorkbookStructureService
         IReadOnlyList<Sheet> sheets,
         int hiddenIndex)
     {
-        var nextVisible = sheets
-            .Select((sheet, index) => (sheet, index))
-            .FirstOrDefault(item =>
-                item.index != hiddenIndex
-                && IsVisible(item.sheet));
-
         foreach (var view in workbook.BookViews?.Elements<WorkbookView>() ?? [])
-            view.ActiveTab = (uint)nextVisible.index;
+        {
+            var activeTab = view.ActiveTab?.Value ?? 0U;
+            if (activeTab < (uint)sheets.Count
+                && (int)activeTab != hiddenIndex
+                && IsVisible(sheets[(int)activeTab]))
+                continue;
+
+            var candidateIndex = (int)Math.Min(activeTab, (uint)(sheets.Count - 1));
+            var nextVisible = sheets
+                .Select((sheet, index) => (sheet, index))
+                .Where(item => item.index != hiddenIndex && IsVisible(item.sheet))
+                .OrderBy(item => Math.Abs(item.index - candidateIndex))
+                .ThenBy(item => item.index)
+                .Select(item => item.index)
+                .DefaultIfEmpty(-1)
+                .First();
+            if (nextVisible < 0)
+                throw new ExcelWorkbookException("A workbook must retain at least one visible worksheet.");
+            view.ActiveTab = (uint)nextVisible;
+        }
     }
 
     private static void UpdateActiveTab(
