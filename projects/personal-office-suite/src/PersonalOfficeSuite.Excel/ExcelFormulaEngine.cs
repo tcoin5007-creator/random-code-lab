@@ -323,7 +323,7 @@ public sealed class ExcelFormulaEngine
         }
     }
 
-    private sealed class NameExpression(string name) : FormulaExpression
+    private sealed class NameExpression : FormulaExpression
     {
         public override FormulaResult Evaluate(EvaluationContext context) =>
             FormulaResult.Scalar(ExcelValue.Error("#NAME?"));
@@ -884,7 +884,7 @@ public sealed class ExcelFormulaEngine
                     var name = current.Lexeme;
                     Advance();
                     if (current.Type != TokenType.LeftParenthesis)
-                        return new NameExpression(name);
+                        return new NameExpression();
 
                     EnterNesting();
                     Advance();
