@@ -158,7 +158,7 @@ try
     var blobPath = Path.Combine(
         root, "tamper", "blobs", "sha256",
         tamperedVersion.BlobSha256[..2], tamperedVersion.BlobSha256);
-    await File.WriteAllTextAsync(blobPath, "altered payload!");
+    await File.WriteAllTextAsync(blobPath, "altered payload!!");
     await ExpectAsync<ResourceIntegrityException>(
         () => tamperedStore.ReadVersionAsync("workspace-a", "tamper-me"),
         "A blob modified after storage must fail SHA-256 verification.");
