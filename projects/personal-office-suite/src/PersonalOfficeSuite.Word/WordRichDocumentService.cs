@@ -1578,7 +1578,7 @@ public sealed class WordRichDocumentService
         return section;
     }
 
-    private static Paragraph CreatePageNumberField()
+    private static Run[] CreatePageNumberField()
     {
         var runBegin = new Run(new FieldChar { FieldCharType = FieldCharValues.Begin });
         var runCode = new Run(new FieldCode(" PAGE ") { Space = SpaceProcessingModeValues.Preserve });
@@ -1586,7 +1586,9 @@ public sealed class WordRichDocumentService
         var runResult = new Run(new Text("1"));
         var runEnd = new Run(new FieldChar { FieldCharType = FieldCharValues.End });
 
-        return new Paragraph(runBegin, runCode, runSeparate, runResult, runEnd);
+        // A footer already owns a paragraph. Insert the field's runs into it rather than
+        // nesting a second Paragraph element inside a Paragraph (invalid WordprocessingML).
+        return [runBegin, runCode, runSeparate, runResult, runEnd];
     }
 
     private static Paragraph CreateTableOfContentsField()
