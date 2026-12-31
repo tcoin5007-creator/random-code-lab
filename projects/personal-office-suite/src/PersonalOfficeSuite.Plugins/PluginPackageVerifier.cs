@@ -124,7 +124,7 @@ public static class PluginPackageDigest
                 throw new PluginPackageException("Plugin archive contains an excessive compression ratio.");
         }
 
-        if (!names.Contains("manifest.json") || !names.Contains("signature.json"))
+        if (!archive.Entries.Any(entry => string.Equals(entry.FullName, "manifest.json", StringComparison.Ordinal))\n            || !archive.Entries.Any(entry => string.Equals(entry.FullName, "signature.json", StringComparison.Ordinal)))
             throw new PluginPackageException("Plugin package requires root manifest.json and signature.json entries.");
 
         return archive.Entries.ToArray();
@@ -184,6 +184,11 @@ public sealed class PluginPackageVerifier
 
             if (!trustStore.TryGetTrustedPublicKey(signature.KeyId, out var publicKeyPem))
                 throw new PluginPackageException("Plugin package signer is not present in the trusted key store.");
+            if (string.IsNullOrWhiteSpace(publicKeyPem) || publicKeyPem.Length > 16 * 1024)
+                throw new PluginPackageException("Trusted signer public key is empty or exceeds the configured size limit.");
+            if (string.IsNullOrWhiteSpace(signature.SignatureBase64)
+                || signature.SignatureBase64.Length > PluginPackageLimits.MaximumSignatureBytes)
+                throw new PluginPackageException("Plugin signature descriptor is empty or exceeds the size limit.");
 
             byte[] signatureBytesDecoded;
             try
@@ -238,6 +243,7 @@ public sealed class PluginPackageVerifier
             or UnauthorizedAccessException
             or JsonException
             or CryptographicException
+            or ArgumentException
             or OverflowException)
         {
             throw new PluginPackageException("Plugin package verification failed.", exception);
