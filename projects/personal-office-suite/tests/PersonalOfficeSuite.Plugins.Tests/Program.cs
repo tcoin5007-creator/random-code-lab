@@ -1,0 +1,219 @@
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text.Json;
+using PersonalOfficeSuite.Plugins;
+
+static void Require(bool condition, string message)
+{
+    if (!condition) throw new InvalidOperationException(message);
+}
+
+static async Task ExpectPluginException(Func<Task> action, string message)
+{
+    try { await action(); }
+    catch (PluginPackageException) { return; }
+    throw new InvalidOperationException(message);
+}
+
+static PluginManifest CreateManifest(
+    string pluginId = "com.example.sample",
+    string version = "1.2.0",
+    IReadOnlyList<PluginDependency>? dependencies = null,
+    IReadOnlyList<PluginPermission>? permissions = null) =>
+    new(
+        ManifestVersion: 1,
+        PluginId: pluginId,
+        Name: "Sample Plugin",
+        Version: version,
+        Publisher: "Example Publisher",
+        MinimumHostApiVersion: "0.1.0",
+        MaximumHostApiVersion: "2.0.0",
+        RuntimeType: "dotnet-process",
+        Entrypoint: "payload/Example.Plugin.dll",
+        Capabilities: ["command"],
+        Permissions: permissions ?? [],
+        Dependencies: dependencies ?? []);
+
+static async Task CreateSignedPackageAsync(
+    string path,
+    PluginManifest manifest,
+    RSA signer,
+    string keyId,
+    IReadOnlyDictionary<string, byte[]>? additionalFiles = null)
+{
+    using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
+    using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: false))
+    {
+        var manifestEntry = archive.CreateEntry("manifest.json", CompressionLevel.Optimal);
+        await using (var output = manifestEntry.Open())
+            await JsonSerializer.SerializeAsync(output, manifest, PluginJsonOptions());
+
+        var payloadEntry = archive.CreateEntry("payload/Example.Plugin.dll", CompressionLevel.Optimal);
+        await using (var output = payloadEntry.Open())
+            await output.WriteAsync("sample-plugin-payload"u8.ToArray());
+
+        foreach (var file in additionalFiles ?? new Dictionary<string, byte[]>())
+        {
+            var entry = archive.CreateEntry(file.Key, CompressionLevel.Optimal);
+            await using var output = entry.Open();
+            await output.WriteAsync(file.Value);
+        }
+    }
+
+    await PluginPackageSigner.SignAsync(path, keyId, signer);
+}
+
+static JsonSerializerOptions PluginJsonOptions() => new()
+{
+    PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+    UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
+    PropertyNameCaseInsensitive = false,
+    MaxDepth = 16
+};
+
+sealed class MemoryTrustStore(IReadOnlyDictionary<string, string> keys) : IPluginTrustStore
+{
+    public bool TryGetTrustedPublicKey(string keyId, out string publicKeyPem) =>
+        keys.TryGetValue(keyId, out publicKeyPem!);
+}
+
+var root = Path.Combine(Path.GetTempPath(), "pos-plugin-tests-" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(root);
+using var signingKey = RSA.Create(2048);
+var keyId = "test-release-key-01";
+var trustStore = new MemoryTrustStore(new Dictionary<string, string>
+{
+    [keyId] = signingKey.ExportSubjectPublicKeyInfoPem()
+});
+var verifier = new PluginPackageVerifier(trustStore, "1.0.0");
+var storePath = Path.Combine(root, "plugin-store");
+
+try
+{
+    var packagePath = Path.Combine(root, "sample.posplug");
+    await CreateSignedPackageAsync(packagePath, CreateManifest(), signingKey, keyId);
+
+    var inspection = await verifier.InspectAsync(packagePath);
+    Require(inspection.Manifest.PluginId == "com.example.sample", "Manifest plugin ID must be read.");
+    Require(inspection.SignerKeyId == keyId, "Package signer key ID must be reported.");
+    Require(inspection.PayloadFiles.SequenceEqual(["payload/Example.Plugin.dll"]), "Only payload files should be listed as plugin payload.");
+    Require(inspection.PackageDigest.Length == 64, "SHA-256 package digest must be lowercase hexadecimal.");
+
+    var store = new PluginPackageStore(storePath, verifier);
+    var receipt = await store.InstallAsync(packagePath);
+    Require(receipt.State == PluginInstallState.InstalledDisabled, "Installed plugins must remain disabled without a runtime sandbox.");
+    Require(File.Exists(Path.Combine(receipt.InstalledPath, "payload", "Example.Plugin.dll")), "Payload file must be extracted into the isolated plugin store.");
+    Require(File.Exists(Path.Combine(receipt.InstalledPath, "manifest.json")), "Verified manifest must be retained with the installed package.");
+
+    var installed = await store.ListInstalledAsync();
+    Require(installed.Count == 1, "Plugin inventory must list the installed plugin.");
+    Require(installed[0].PluginId == "com.example.sample", "Plugin inventory ID must match the manifest.");
+    Require(installed[0].State == PluginInstallState.InstalledDisabled, "Plugin inventory must preserve disabled-by-default state.");
+
+    await ExpectPluginException(
+        () => store.InstallAsync(packagePath),
+        "Installing the same plugin version twice must be rejected.");
+
+    await store.UninstallAsync("com.example.sample", "1.2.0");
+    Require((await store.ListInstalledAsync()).Count == 0, "Uninstall must remove only the isolated plugin package directory.");
+
+    var tamperedPath = Path.Combine(root, "tampered.posplug");
+    File.Copy(packagePath, tamperedPath);
+    using (var archive = ZipFile.Open(tamperedPath, ZipArchiveMode.Update))
+    {
+        archive.GetEntry("payload/Example.Plugin.dll")!.Delete();
+        var entry = archive.CreateEntry("payload/Example.Plugin.dll", CompressionLevel.Optimal);
+        await using var output = entry.Open();
+        await output.WriteAsync("tampered-payload"u8.ToArray());
+    }
+    await ExpectPluginException(
+        () => verifier.InspectAsync(tamperedPath),
+        "Modified package payload must fail detached signature verification.");
+
+    var unknownSignerPath = Path.Combine(root, "unknown-signer.posplug");
+    await CreateSignedPackageAsync(unknownSignerPath, CreateManifest(), signingKey, keyId);
+    var unknownVerifier = new PluginPackageVerifier(
+        new MemoryTrustStore(new Dictionary<string, string>()),
+        "1.0.0");
+    await ExpectPluginException(
+        () => unknownVerifier.InspectAsync(unknownSignerPath),
+        "Packages from untrusted signers must be rejected.");
+
+    var dependencyPath = Path.Combine(root, "dependency.posplug");
+    await CreateSignedPackageAsync(
+        dependencyPath,
+        CreateManifest(
+            pluginId: "com.example.dependent",
+            version: "1.0.0",
+            dependencies: [new PluginDependency("com.example.missing", "1.0.0")]),
+        signingKey,
+        keyId);
+    await ExpectPluginException(
+        () => store.InstallAsync(dependencyPath),
+        "Missing plugin dependencies must block installation.");
+
+    var invalidPermissionPath = Path.Combine(root, "invalid-permission.posplug");
+    await CreateSignedPackageAsync(
+        invalidPermissionPath,
+        CreateManifest(
+            pluginId: "com.example.invalid-permission",
+            permissions: [new PluginPermission("process.execute", "*")]),
+        signingKey,
+        keyId);
+    await ExpectPluginException(
+        () => verifier.InspectAsync(invalidPermissionPath),
+        "Unknown or dangerous permission requests must be rejected.");
+
+    var incompatiblePath = Path.Combine(root, "incompatible.posplug");
+    var incompatibleManifest = CreateManifest(pluginId: "com.example.incompatible") with
+    {
+        MinimumHostApiVersion = "2.0.0",
+        MaximumHostApiVersion = "3.0.0"
+    };
+    await CreateSignedPackageAsync(incompatiblePath, incompatibleManifest, signingKey, keyId);
+    await ExpectPluginException(
+        () => verifier.InspectAsync(incompatiblePath),
+        "Plugins requiring a newer host API must be rejected.");
+
+    var traversalPath = Path.Combine(root, "traversal.posplug");
+    using (var stream = new FileStream(traversalPath, FileMode.CreateNew))
+    using (var archive = new ZipArchive(stream, ZipArchiveMode.Create))
+    {
+        var manifest = archive.CreateEntry("manifest.json");
+        await using (var output = manifest.Open())
+            await JsonSerializer.SerializeAsync(output, CreateManifest(), PluginJsonOptions());
+        var signature = archive.CreateEntry("signature.json");
+        await using (var output = signature.Open())
+            await JsonSerializer.SerializeAsync(output, new PluginPackageSignature(keyId, PluginPackageLimits.SignatureAlgorithm, "AA=="), PluginJsonOptions());
+        var traversal = archive.CreateEntry("../escape.txt");
+        await using (var output = traversal.Open())
+            await output.WriteAsync("unsafe"u8.ToArray());
+    }
+    await ExpectPluginException(
+        () => verifier.InspectAsync(traversalPath),
+        "Package path traversal must be rejected before extraction.");
+
+    using (var cancelled = new CancellationTokenSource())
+    {
+        cancelled.Cancel();
+        try
+        {
+            await store.InstallAsync(packagePath, cancelled.Token);
+            throw new InvalidOperationException("Cancelled installation must not succeed.");
+        }
+        catch (OperationCanceledException)
+        {
+            Require((await store.ListInstalledAsync()).Count == 0, "Cancelled installation must leave no active installed package.");
+        }
+    }
+
+    Console.WriteLine("PASS: signed package inspection, RSA-PSS signature verification, manifest validation and host compatibility.");
+    Console.WriteLine("PASS: safe archive paths, duplicate checks, install staging, disabled-by-default state, inventory and uninstall.");
+    Console.WriteLine("PASS: tamper detection, untrusted signer, missing dependency, invalid permission, host incompatibility and cancellation.");
+}
+finally
+{
+    try { Directory.Delete(root, recursive: true); }
+    catch (IOException) { }
+    catch (UnauthorizedAccessException) { }
+}
