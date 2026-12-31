@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>PersonalOfficeSuite.Word</RootNamespace>
+    <AssemblyName>PersonalOfficeSuite.Word</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="DocumentFormat.OpenXml" Version="3.5.1" />
+    <ProjectReference Include="../PersonalOfficeSuite.Core/PersonalOfficeSuite.Core.csproj" />
+  </ItemGroup>
+</Project>

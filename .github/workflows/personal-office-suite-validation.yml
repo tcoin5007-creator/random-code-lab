@@ -1,0 +1,46 @@
+name: Personal Office Suite validation
+
+on:
+  push:
+    branches:
+      - main
+      - "pos/**"
+    paths:
+      - "projects/personal-office-suite/**"
+      - ".github/workflows/personal-office-suite-validation.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "projects/personal-office-suite/**"
+      - ".github/workflows/personal-office-suite-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pos-validation-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-project-boundary:
+    name: Validate docs, catalog and repository isolation
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout full history for changed-path checks
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Validate Personal Office Suite project
+        run: >-
+          python projects/personal-office-suite/scripts/validate_project_docs.py
+          --base-ref origin/main
+          --require-git-diff

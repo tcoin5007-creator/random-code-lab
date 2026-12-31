@@ -1,0 +1,67 @@
+name: Personal Office Suite .NET verification
+
+on:
+  push:
+    branches:
+      - "pos/**"
+    paths:
+      - "projects/personal-office-suite/src/**"
+      - "projects/personal-office-suite/tests/**"
+      - "projects/personal-office-suite/scripts/smoke_test_api.py"
+      - "projects/personal-office-suite/global.json"
+      - "projects/personal-office-suite/Directory.Build.props"
+      - ".github/workflows/personal-office-suite-dotnet.yml"
+  pull_request:
+    branches:
+      - main
+      - "pos/**"
+    paths:
+      - "projects/personal-office-suite/src/**"
+      - "projects/personal-office-suite/tests/**"
+      - "projects/personal-office-suite/scripts/smoke_test_api.py"
+      - "projects/personal-office-suite/global.json"
+      - "projects/personal-office-suite/Directory.Build.props"
+      - ".github/workflows/personal-office-suite-dotnet.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pos-dotnet-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-verify:
+    name: Build core and verify API contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: projects/personal-office-suite
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up .NET 10 SDK
+        uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: "10.0.405"
+
+      - name: Restore API and contract-check projects
+        run: |
+          dotnet restore src/PersonalOfficeSuite.Api/PersonalOfficeSuite.Api.csproj
+          dotnet restore tests/PersonalOfficeSuite.ContractChecks/PersonalOfficeSuite.ContractChecks.csproj
+
+      - name: Build API
+        run: dotnet build src/PersonalOfficeSuite.Api/PersonalOfficeSuite.Api.csproj --configuration Release --no-restore
+
+      - name: Build contract checks
+        run: dotnet build tests/PersonalOfficeSuite.ContractChecks/PersonalOfficeSuite.ContractChecks.csproj --configuration Release --no-restore
+
+      - name: Run engine contract checks
+        run: dotnet run --project tests/PersonalOfficeSuite.ContractChecks/PersonalOfficeSuite.ContractChecks.csproj --configuration Release --no-build
+
+      - name: Run API HTTP smoke test
+        run: python scripts/smoke_test_api.py

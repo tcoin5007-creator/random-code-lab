@@ -1,0 +1,25 @@
+# .NET build and test output
+**/bin/
+**/obj/
+TestResults/
+*.trx
+
+# Generated local documents and visual-regression artifacts
+# Keep golden document and image fixtures eligible for version control.
+artifacts/
+
+# IDE and user-local state
+.vs/
+.idea/
+*.user
+*.suo
+.DS_Store
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+
+# Logs and temporary files
+*.log
+*.tmp
