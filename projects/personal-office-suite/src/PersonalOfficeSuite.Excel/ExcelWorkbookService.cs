@@ -222,6 +222,21 @@ public sealed class ExcelWorkbookService
         workbookPart.SharedStringTablePart?.SharedStringTable?
             .Elements<SharedStringItem>().ToArray() ?? [];
 
+    private static string? ReadCellSnapshotValue(
+        Cell cell,
+        IReadOnlyList<SharedStringItem> sharedStrings)
+    {
+        if (cell.DataType?.Value == CellValues.SharedString)
+        {
+            return ReadSharedString(cell.CellValue?.Text, sharedStrings).ToInvariantString();
+        }
+
+        // Preserve the original snapshot contract for all non-shared-string cells:
+        // Boolean values remain "1"/"0", numeric/formula cached values retain their
+        // exact OOXML lexical representation, and inline text remains its authored text.
+        return cell.InlineString?.InnerText ?? cell.CellValue?.Text;
+    }
+
     private static ExcelValue ReadCellValue(Cell cell, IReadOnlyList<SharedStringItem> sharedStrings)
     {
         var raw = cell.CellValue?.Text;
@@ -288,7 +303,7 @@ public sealed class ExcelWorkbookService
                     cell.CellReference?.Value ?? string.Empty,
                     cell.DataType?.Value.ToString() ?? (cell.CellFormula is null ? "Number" : "Formula"),
                     cell.CellFormula?.Text,
-                    ReadCellValue(cell, sharedStrings).ToInvariantString()))
+                    ReadCellSnapshotValue(cell, sharedStrings)))
                 .ToArray() ?? Array.Empty<ExcelCellSnapshot>();
         }
         catch (ExcelWorkbookException) { throw; }
