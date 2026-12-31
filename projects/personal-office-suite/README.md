@@ -1,6 +1,6 @@
 # Personal Office Suite
 
-**Project status:** Phase 0 — foundation and research baseline  
+**Project status:** Phase 1 — shared-core API scaffold; product engines are still planned  
 **Repository location:** `projects/personal-office-suite/`  
 **Repository:** `tcoin5007-creator/random-code-lab`
 
@@ -89,4 +89,4 @@ Empty implementation directories are created only when their first owned artifac
 
 ## Current implementation status
 
-This commit establishes the charter and engineering rules only. It does **not** deliver a working Word, Excel, PowerPoint, Outlook, OneNote, or Access replacement. Each executable capability must be introduced in a later branch with source, tests, documentation, and review evidence.
+The current project branch includes a minimal .NET 10 API host, a shared engine descriptor contract, a registry for the six approved engines, liveness/status/discovery endpoints, contract checks, and an HTTP smoke test. This is infrastructure scaffolding only; it does **not** deliver a working Word, Excel, PowerPoint, Outlook, OneNote, or Access replacement. All six engine descriptors intentionally report `planned`. Product capabilities must be introduced with source, tests, documentation, and compatibility evidence.
