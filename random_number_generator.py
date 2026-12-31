@@ -1,59 +1,43 @@
-"""Utilities for generating reproducible random integers.
-
-This module is intended for general-purpose randomness, not cryptography.
-"""
+"""Generate random integers with optional reproducible seeding."""
 from __future__ import annotations
-
+import argparse
 import random
-from typing import TypeAlias
-
-Seed: TypeAlias = int | float | str | bytes | bytearray | None
 
 
-def _validate_integer(name: str, value: object) -> None:
-    """Reject non-integers, including bool (a subclass of int)."""
+def _require_integer(name: str, value: object) -> int:
+    """Validate an integer argument, explicitly excluding bool."""
     if isinstance(value, bool) or not isinstance(value, int):
-        raise TypeError(f"{name} must be an integer, not {type(value).__name__}")
+        raise TypeError(f"{name} must be an integer")
+    return value
 
 
-def _validate_bounds(minimum: int, maximum: int) -> None:
-    _validate_integer("minimum", minimum)
-    _validate_integer("maximum", maximum)
-    if minimum > maximum:
-        raise ValueError("minimum must be less than or equal to maximum")
+def generate_random_number(min_value: int = 1, max_value: int = 100, seed: int | None = None) -> int:
+    """Return a random integer in the inclusive range [min_value, max_value]."""
+    min_value = _require_integer("min_value", min_value)
+    max_value = _require_integer("max_value", max_value)
+    if seed is not None:
+        seed = _require_integer("seed", seed)
+    if min_value > max_value:
+        raise ValueError("min_value must be less than or equal to max_value")
+    return random.Random(seed).randint(min_value, max_value)
 
 
-def generate_random_integer(
-    minimum: int,
-    maximum: int,
-    *,
-    seed: Seed = None,
-) -> int:
-    """Return one pseudorandom integer in the inclusive [minimum, maximum] range.
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Generate random integers.")
+    parser.add_argument("--min", dest="min_value", type=int, default=1)
+    parser.add_argument("--max", dest="max_value", type=int, default=100)
+    parser.add_argument("--seed", type=int, default=None)
+    parser.add_argument("--count", type=int, default=1)
+    args = parser.parse_args()
+    if args.min_value > args.max_value:
+        parser.error("--min must be less than or equal to --max")
+    if args.count < 1:
+        parser.error("--count must be at least 1")
+    rng = random.Random(args.seed)
+    for _ in range(args.count):
+        print(rng.randint(args.min_value, args.max_value))
+    return 0
 
-    Passing the same seed and arguments produces the same result. A local
-    Random instance is used so the module does not alter global random state.
-    """
-    _validate_bounds(minimum, maximum)
-    return random.Random(seed).randint(minimum, maximum)
 
-
-def generate_random_integers(
-    minimum: int,
-    maximum: int,
-    *,
-    count: int,
-    seed: Seed = None,
-) -> list[int]:
-    """Return count pseudorandom integers in the inclusive bounds.
-
-    A single local generator is used for the sequence. count=0 returns an
-    empty list. Negative counts and boolean counts are rejected.
-    """
-    _validate_bounds(minimum, maximum)
-    _validate_integer("count", count)
-    if count < 0:
-        raise ValueError("count must be greater than or equal to zero")
-
-    generator = random.Random(seed)
-    return [generator.randint(minimum, maximum) for _ in range(count)]
+if __name__ == "__main__":
+    raise SystemExit(main())
