@@ -919,7 +919,7 @@ public sealed class WordRichDocumentService
             }
         }
 
-        ImagePartType imageType;
+        PartTypeInfo imageType;
         if (header.SequenceEqual(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }))
         {
             imageType = ImagePartType.Png;
@@ -1030,9 +1030,8 @@ public sealed class WordRichDocumentService
             {
                 var part = mainPart.EndnotesPart ?? mainPart.AddNewPart<EndnotesPart>();
                 var endnotes = part.Endnotes ??= new Endnotes();
-                EnsureEndnoteSeparators(endnotes);
 
-                var id = NextNoteId(endnotes.Elements<Endnote>().Select(note => note.Id?.Value ?? 0));
+                var id = NextNoteId(endnotes.Elements<Endnote>().Select(note => checked((int)(note.Id?.Value ?? 0))));
                 endnotes.Append(new Endnote(
                     new Paragraph(
                         new ParagraphProperties(new ParagraphStyleId { Val = "FootnoteText" }),
@@ -1052,9 +1051,8 @@ public sealed class WordRichDocumentService
             {
                 var part = mainPart.FootnotesPart ?? mainPart.AddNewPart<FootnotesPart>();
                 var footnotes = part.Footnotes ??= new Footnotes();
-                EnsureFootnoteSeparators(footnotes);
 
-                var id = NextNoteId(footnotes.Elements<Footnote>().Select(note => note.Id?.Value ?? 0));
+                var id = NextNoteId(footnotes.Elements<Footnote>().Select(note => checked((int)(note.Id?.Value ?? 0))));
                 footnotes.Append(new Footnote(
                     new Paragraph(
                         new ParagraphProperties(new ParagraphStyleId { Val = "FootnoteText" }),
@@ -1702,7 +1700,7 @@ public sealed class WordRichDocumentService
     {
         var settingsPart = mainPart.DocumentSettingsPart ?? mainPart.AddNewPart<DocumentSettingsPart>();
         var settings = settingsPart.Settings ??= new Settings();
-        settings.UpdateFieldsOnOpen = new UpdateFieldsOnOpen { Val = true };
+        settings.AppendChild(new UpdateFieldsOnOpen { Val = true });
         settings.Save();
     }
 
@@ -1718,52 +1716,6 @@ public sealed class WordRichDocumentService
         properties.Creator = definition.Metadata.Author;
         properties.Keywords = definition.Metadata.Keywords;
         properties.Description = definition.Metadata.Description;
-    }
-
-    private static void EnsureFootnoteSeparators(Footnotes footnotes)
-    {
-        if (!footnotes.Elements<Footnote>().Any(note => note.Id?.Value == 0))
-        {
-            footnotes.Append(new Footnote(
-                new Paragraph(new Run(new Separator())))
-            {
-                Type = FootnoteEndnoteValues.Separator,
-                Id = 0
-            });
-        }
-
-        if (!footnotes.Elements<Footnote>().Any(note => note.Id?.Value == 1))
-        {
-            footnotes.Append(new Footnote(
-                new Paragraph(new Run(new ContinuationSeparator())))
-            {
-                Type = FootnoteEndnoteValues.ContinuationSeparator,
-                Id = 1
-            });
-        }
-    }
-
-    private static void EnsureEndnoteSeparators(Endnotes endnotes)
-    {
-        if (!endnotes.Elements<Endnote>().Any(note => note.Id?.Value == 0))
-        {
-            endnotes.Append(new Endnote(
-                new Paragraph(new Run(new Separator())))
-            {
-                Type = FootnoteEndnoteValues.Separator,
-                Id = 0
-            });
-        }
-
-        if (!endnotes.Elements<Endnote>().Any(note => note.Id?.Value == 1))
-        {
-            endnotes.Append(new Endnote(
-                new Paragraph(new Run(new ContinuationSeparator())))
-            {
-                Type = FootnoteEndnoteValues.ContinuationSeparator,
-                Id = 1
-            });
-        }
     }
 
     private static int NextCommentId(Comments comments)
