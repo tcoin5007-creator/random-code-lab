@@ -188,6 +188,9 @@ public sealed class ExcelWorkbookStructureService
                 throw new ExcelWorkbookException("The final worksheet cannot be deleted.");
 
             var target = FindSheet(sheets, worksheetName);
+            if (IsVisible(target) && sheets.Count(IsVisible) <= 1)
+                throw new ExcelWorkbookException("The final visible worksheet cannot be deleted.");
+
             var relationshipId = target.Id?.Value
                 ?? throw new ExcelWorkbookException("Worksheet relationship ID is missing.");
             var targetPart = workbookPart.GetPartById(relationshipId) as WorksheetPart
@@ -202,7 +205,8 @@ public sealed class ExcelWorkbookStructureService
             target.Remove();
             workbookPart.DeletePart(targetPart);
 
-            UpdateActiveTab(workbookXml, sheets.Length, targetIndex);
+            var remainingSheets = workbookXml.Sheets?.Elements<Sheet>().ToArray() ?? [];
+            UpdateActiveTab(workbookXml, remainingSheets, targetIndex);
             workbookXml.Save();
         });
     }
@@ -438,15 +442,40 @@ public sealed class ExcelWorkbookStructureService
             view.ActiveTab = (uint)nextVisible.index;
     }
 
-    private static void UpdateActiveTab(Workbook workbook, int previousCount, int removedIndex)
+    private static void UpdateActiveTab(
+        Workbook workbook,
+        IReadOnlyList<Sheet> remainingSheets,
+        int removedIndex)
     {
+        if (remainingSheets.Count == 0)
+            throw new ExcelWorkbookException("A workbook must retain at least one worksheet.");
+
         foreach (var view in workbook.BookViews?.Elements<WorkbookView>() ?? [])
         {
-            var activeTab = (int)(view.ActiveTab?.Value ?? 0U);
-            if (activeTab == removedIndex)
-                view.ActiveTab = (uint)Math.Min(removedIndex, previousCount - 2);
-            else if (activeTab > removedIndex)
-                view.ActiveTab = (uint)(activeTab - 1);
+            var activeTab = view.ActiveTab?.Value ?? 0U;
+            var candidate = activeTab == (uint)removedIndex
+                ? (uint)Math.Min(removedIndex, remainingSheets.Count - 1)
+                : activeTab > (uint)removedIndex
+                    ? activeTab - 1U
+                    : activeTab;
+
+            if (candidate >= (uint)remainingSheets.Count || !IsVisible(remainingSheets[(int)candidate]))
+            {
+                var candidateIndex = (int)Math.Min(candidate, (uint)(remainingSheets.Count - 1));
+                var fallback = remainingSheets
+                    .Select((sheet, index) => (sheet, index))
+                    .Where(item => IsVisible(item.sheet))
+                    .OrderBy(item => Math.Abs(item.index - candidateIndex))
+                    .ThenBy(item => item.index)
+                    .Select(item => item.index)
+                    .DefaultIfEmpty(-1)
+                    .First();
+                if (fallback < 0)
+                    throw new ExcelWorkbookException("A workbook must retain at least one visible worksheet.");
+                candidate = (uint)fallback;
+            }
+
+            view.ActiveTab = candidate;
         }
     }
 
