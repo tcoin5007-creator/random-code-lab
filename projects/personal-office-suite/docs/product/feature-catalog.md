@@ -1,0 +1,158 @@
+# Product Capability Catalog
+
+**Scope baseline:** Microsoft Office desktop productivity core approved on 2026-12-31.  
+**Catalog rule:** every discovered capability must receive an ID and a status. This catalog is a structured inventory baseline, not a claim that every item has been researched or implemented.
+
+## Status vocabulary
+
+- `UNASSESSED` — listed but not yet evidenced or scoped.
+- `RESEARCHED` — evidence/specification captured.
+- `SPECIFIED` — acceptance criteria and test cases approved.
+- `IMPLEMENTED` — source code and tests exist.
+- `VERIFIED` — meets the declared compatibility profile.
+- `DEFERRED` — postponed with reason, impact, and revisit condition.
+- `UNSUPPORTED_WITH_REASON` — intentionally unsupported with an explicit rationale.
+
+Each catalog row should eventually include: feature ID, owner engine, description, user workflow, input/output formats, platform/version profile, permissions, edge cases, evidence links, tests, and status.
+
+## Shared suite capabilities (SHR)
+
+| ID | Capability group | Required inventory |
+|---|---|---|
+| SHR-001 | Workspace and identity | Local profile, account lifecycle, authentication, session management, workspace separation, recovery |
+| SHR-002 | Navigation and shell | Application launcher, file open/recent, command search, ribbon/toolbar patterns, contextual menus, status areas |
+| SHR-003 | File lifecycle | New/open/save/save-as, autosave, recovery, lock handling, version history, conflict handling |
+| SHR-004 | Format adapters | OOXML, ODF, PDF, text/CSV, legacy formats, package inspection, conversion warnings |
+| SHR-005 | Clipboard and drag/drop | Copy/paste, rich clipboard formats, images, tables, external data, cross-application transfer |
+| SHR-006 | Printing and export | Print preview, page setup, PDF export, image export, print fidelity |
+| SHR-007 | Search | Global search, in-document search, indexing, filters, ranking, result navigation |
+| SHR-008 | Collaboration | Comments, presence, co-editing, sharing, permissions, conflict resolution |
+| SHR-009 | Accessibility and localization | Keyboard navigation, focus order, accessible names, screen readers, RTL, locale, dates, numbers |
+| SHR-010 | Extensibility | Plugin manifests, capabilities, lifecycle, events, commands, settings, sandboxing |
+| SHR-011 | Automation | REST API, MCP tools, task queue, scheduler, cron, webhooks, idempotency |
+| SHR-012 | Security and audit | Permission checks, encryption, audit events, malware checks, safe import, policy enforcement |
+| SHR-013 | Data portability | Import/export, open standards, backups, workspace export, metadata retention |
+| SHR-014 | Offline and sync | Local cache, queued changes, sync status, conflict policy, retry and recovery |
+
+## Word Engine (WRD)
+
+| ID | Capability group | Required inventory |
+|---|---|---|
+| WRD-001 | Document lifecycle | Blank documents, templates, open/save, autosave, recovery, compare and merge |
+| WRD-002 | Text model | Runs, paragraphs, sections, styles, fonts, language and character formatting |
+| WRD-003 | Page layout | Margins, orientation, columns, page/section breaks, page borders, background |
+| WRD-004 | Headers and footers | Different first/even/odd pages, fields, numbering, linked sections |
+| WRD-005 | Lists and outlines | Bullets, multilevel numbering, outline levels, restart/continue numbering |
+| WRD-006 | Tables | Layout, merge/split, repeating headers, captions, formulas, nested content |
+| WRD-007 | Objects and media | Images, shapes, text boxes, charts, SmartArt-like diagrams, embedded/linked objects |
+| WRD-008 | References | TOC, index, footnotes, endnotes, citations, bibliography, cross-references |
+| WRD-009 | Review | Comments, tracked changes, accept/reject, compare, document protection |
+| WRD-010 | Forms and fields | Content controls, form fields, document properties, field updates |
+| WRD-011 | Templates and mail merge | Templates, reusable building blocks, data sources, merge preview and output |
+| WRD-012 | Proofing and language | Spelling, grammar integration points, hyphenation, dictionaries, language-specific layout |
+| WRD-013 | Navigation and accessibility | Navigation pane, headings, reading order, alt text, accessibility checker |
+| WRD-014 | Automation | Macro metadata, add-in points, document automation APIs, safe execution policy |
+| WRD-015 | Interchange | DOCX/OOXML, ODT, PDF, RTF, TXT, HTML, legacy DOC and fidelity reporting |
+
+## Excel Engine (XLS)
+
+| ID | Capability group | Required inventory |
+|---|---|---|
+| XLS-001 | Workbook model | Workbooks, worksheets, visibility, sheet groups, workbook properties |
+| XLS-002 | Cell model | Values, formulas, styles, formats, comments/notes, hyperlinks, merged ranges |
+| XLS-003 | Calculation engine | Dependency graph, recalculation, volatile functions, iterative calculation, error values |
+| XLS-004 | Function compatibility | Function catalogue, arguments, coercion, dates, locale, dynamic arrays, compatibility versions |
+| XLS-005 | Data operations | Sort, filter, tables, validation, text-to-columns, remove duplicates |
+| XLS-006 | Formatting | Styles, themes, conditional formatting, number formats, rules, row/column dimensions |
+| XLS-007 | Named entities | Defined names, structured references, external names, formula scopes |
+| XLS-008 | Charts and visuals | Chart families, axes, series, labels, combo charts, sparklines, shapes |
+| XLS-009 | Pivot analysis | Pivot tables, pivot charts, grouping, slicers, caches, refresh semantics |
+| XLS-010 | Data acquisition | CSV/text/JSON/XML imports, connection metadata, refresh and credentials handling |
+| XLS-011 | Data model | Relationships, measures, hierarchy and columnar model compatibility |
+| XLS-012 | Analysis tools | Goal seek, scenarios, data tables, solver integration points, statistical analysis |
+| XLS-013 | Collaboration and protection | Co-authoring, comments, sheet/workbook protection, sharing and permissions |
+| XLS-014 | Automation | VBA metadata, Office Scripts integration points, custom functions, add-ins |
+| XLS-015 | Interchange | XLSX/XLSM/XLTX/XLTM, ODS, CSV/TSV, PDF, legacy XLS and fidelity reporting |
+
+The function catalogue must be data-driven and versioned. A function is not considered compatible merely because its name is recognized; argument coercion, arrays, errors, date systems, locale, precision and edge cases must be tested.
+
+## PowerPoint Engine (PPT)
+
+| ID | Capability group | Required inventory |
+|---|---|---|
+| PPT-001 | Presentation lifecycle | Create, open, save, recover, templates and versions |
+| PPT-002 | Slide structure | Slides, sections, layouts, masters, themes and placeholders |
+| PPT-003 | Text and shapes | Text runs, bullets, tables, geometry, grouping, alignment and ordering |
+| PPT-004 | Media and assets | Images, audio, video, embedded objects, cropping and compression |
+| PPT-005 | Charts and diagrams | Native charts, data links, diagram objects and editable shapes |
+| PPT-006 | Transitions | Transition types, timing, sound and presentation sequence |
+| PPT-007 | Animations | Effects, triggers, ordering, duration, motion paths and timing |
+| PPT-008 | Presenter workflow | Notes, presenter view, rehearse timings, screen modes and controls |
+| PPT-009 | Review and collaboration | Comments, revisions, sharing and co-authoring |
+| PPT-010 | Accessibility | Reading order, alt text, captions, contrast, accessibility review |
+| PPT-011 | Export and delivery | PDF, images, video, handouts, print layout and package portability |
+| PPT-012 | Interchange | PPTX/PPTM/POTX/POTM, ODP, legacy PPT and fidelity reporting |
+
+## Outlook Engine (OUT)
+
+| ID | Capability group | Required inventory |
+|---|---|---|
+| OUT-001 | Account and mailbox model | Multiple accounts, profiles, folders, shared mailboxes and delegation |
+| OUT-002 | Message composition | Plain text, HTML, rich formatting, signatures, templates and drafts |
+| OUT-003 | Message transport and MIME | MIME parsing/serialization, attachments, inline content, headers and encoding |
+| OUT-004 | Mail organization | Rules, categories, flags, focused views, archive, junk and retention integration points |
+| OUT-005 | Search | Full-text, sender/recipient, date, attachment, folder and advanced queries |
+| OUT-006 | Calendar | Events, recurrence, time zones, attendees, availability and reminders |
+| OUT-007 | Meeting workflow | Invitations, responses, scheduling, updates, cancellations and conferencing links |
+| OUT-008 | Contacts | People, address books, groups, distribution lists and contact resolution |
+| OUT-009 | Tasks | Tasks, reminders, categories, due dates and completion state |
+| OUT-010 | Offline and sync | Local cache, synchronization, conflict resolution and retry |
+| OUT-011 | Security | Phishing safety, attachment scanning, S/MIME integration points, consent and permissions |
+| OUT-012 | Interchange and connectors | EML, MSG, ICS, vCard, PST import/export investigation, Graph and IMAP/SMTP adapters |
+
+Mail and calendar data are sensitive. Test fixtures must be synthetic; connector permissions must be narrowly scoped and revocable.
+
+## OneNote Engine (ONE)
+
+| ID | Capability group | Required inventory |
+|---|---|---|
+| ONE-001 | Notebook hierarchy | Notebooks, section groups, sections, pages and subpages |
+| ONE-002 | Free-form canvas | Containers, positioning, text blocks, images and mixed content |
+| ONE-003 | Rich content | Formatting, tables, links, attachments, embedded files and printouts |
+| ONE-004 | Ink and drawing | Pen, highlighter, eraser, strokes, pressure and conversion integration points |
+| ONE-005 | Tags and organization | Built-in/custom tags, task markers, templates and page metadata |
+| ONE-006 | Capture | Screen clipping, image capture, audio notes and external content import |
+| ONE-007 | Search and OCR | Text search, image OCR, tag search and result navigation |
+| ONE-008 | Sharing and sync | Notebook sharing, permissions, offline edits, synchronization and conflict handling |
+| ONE-009 | History | Page versions, restore, deleted content and audit history |
+| ONE-010 | Interchange | OneNote package/import-export investigation, PDF, HTML and image export |
+
+## Access Engine (ACC)
+
+| ID | Capability group | Required inventory |
+|---|---|---|
+| ACC-001 | Database lifecycle | Create/open/compact/repair/backup and database properties |
+| ACC-002 | Relational model | Tables, fields, types, indexes, primary/foreign keys and relationships |
+| ACC-003 | Query engine | Query designer, SQL, joins, parameters, aggregates, crosstabs and saved queries |
+| ACC-004 | Forms | Controls, events, subforms, validation, navigation and data entry |
+| ACC-005 | Reports | Grouping, sorting, calculations, page layout and print/export |
+| ACC-006 | Automation | Macros, VBA metadata, event procedures and safe execution boundaries |
+| ACC-007 | Data connectivity | Import/export, linked tables, ODBC and external sources |
+| ACC-008 | Multi-user behavior | Record/page locking, concurrency, transactions and split-database model |
+| ACC-009 | Security | Roles, permissions, trusted locations, encryption and audit |
+| ACC-010 | Interchange | ACCDB/MDB compatibility investigation, SQL/CSV/ODBC and schema migration |
+
+## Ecosystem and extended product candidates
+
+| Area | Current treatment |
+|---|---|
+| Microsoft 365 cloud storage / OneDrive / SharePoint | Optional connector and interoperability target; local/self-hosted storage must work without it |
+| Microsoft Graph | Optional standards-based integration adapter subject to Microsoft API permissions and throttling |
+| Office Add-ins interoperability | Research target for supported add-in contracts; does not make the suite a Microsoft Office host |
+| Visio | Separate future diagramming product; not part of the first six engines |
+| Project | Separate future scheduling/productivity product; not part of the first six engines |
+| Publisher and other legacy applications | Assess import/rendering compatibility and lifecycle; do not assume a full legacy editor is in initial scope |
+
+## No-silent-drop rule
+
+New capabilities discovered in public documentation, authorized user workflows, format specifications, or REA evidence must be added to this catalog before a product scope decision. If a feature is deferred or unsupported, its reason and user-visible impact must be recorded. The catalog must be reviewed at every release.
