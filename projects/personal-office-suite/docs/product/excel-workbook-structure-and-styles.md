@@ -8,14 +8,14 @@ The service supports adding, renaming, moving, listing, hiding, unhiding, very-h
 
 | Operation | Contract | Safety rule |
 |---|---|---|
-| Add | Creates a new empty worksheet at a specified zero-based tab position | Maximum 128 worksheets; names are case-insensitively unique; sheet IDs monotonically increase |
+| Add | Creates a new empty worksheet at a specified zero-based tab position | Maximum 128 worksheets; names are case-insensitively unique; sheet IDs monotonically increase; worksheet-scoped defined-name indexes at/after the insertion point are incremented |
 | Rename | Changes a sheet name while retaining its relationship ID and worksheet part | Rejected when formulas or defined names reference the existing name; no silent reference rewriting |
-| Move | Reorders the workbook sheet collection | Updates ActiveTab index so the selected worksheet remains selected |
-| Visibility | Visible, Hidden, VeryHidden | At least one visible worksheet must remain; hiding the active sheet selects another visible sheet |
-| Delete | Removes the sheet entry and worksheet part | Rejected for final sheet, formula/defined-name references, or worksheet-owned package/external relationships |
+| Move | Reorders the workbook sheet collection | Updates ActiveTab and worksheet-scoped defined-name indexes so view and scope ownership follow the moved sheet |
+| Visibility | Visible, Hidden, VeryHidden | At least one visible worksheet must remain; the active tab remains unchanged when another sheet is hidden; invalid/hidden active-tab indexes are repaired |
+| Delete | Removes the sheet entry and worksheet part | Rejected for final/final-visible sheet, formula/defined-name references, local defined names owned by the target sheet, or worksheet-owned package/external relationships; later LocalSheetId values are decremented |
 | List | Returns name, sheet ID, position, state and dimension | Resolves each relationship and rejects invalid relationship IDs |
 
-Rename and delete are conservative because changing sheet names can affect formulas, defined names, charts, pivot caches, tables, validation rules, conditional formatting, print areas, external links and unsupported extension parts. The current guard scans formula and defined-name text and blocks deletion of a sheet that owns related parts. It does not claim to rewrite every possible reference class. A later reference-graph module must broaden this before general workbook compatibility can be claimed.
+Rename and delete are conservative because changing sheet names can affect formulas, defined names, charts, pivot caches, tables, validation rules, conditional formatting, print areas, external links and unsupported extension parts. The current guard scans formula and defined-name text and blocks deletion of a sheet that owns related parts or locally scoped defined names. For Add/Move/Delete it updates the defined-name LocalSheetId indexes so names remain attached to the same worksheet after tab-order changes; deleting the owner of a local name is rejected rather than orphaning or silently re-scoping it. This is still not a complete reference graph: chart/pivot/extension/structured references and other unsupported reference classes are not rewritten. A later reference-graph module must broaden this before general workbook compatibility can be claimed.
 
 ## 2. Atomic package mutation
 
@@ -45,8 +45,9 @@ The first style slice does not yet implement themes, differential/conditional fo
 - Add at beginning/end and list stable worksheet positions and IDs.
 - Reject duplicate names case-insensitively and invalid names.
 - Rename and move worksheets; reopen and verify tab order.
-- Hide/VeryHide/unhide; ensure the active tab is redirected to a visible sheet.
+- Hide/VeryHide/unhide; preserve the active tab when hiding a different sheet and repair an invalid/hidden active tab.
 - Reject hiding the final visible sheet.
+- Add/move/delete sheets with locally scoped defined names; verify LocalSheetId follows the owner and deletion of a scoped-name owner is rejected atomically.
 - Block rename/delete when another formula refers to the worksheet.
 - Delete an unreferenced non-final worksheet and reopen.
 - Reject deleting the last worksheet.
