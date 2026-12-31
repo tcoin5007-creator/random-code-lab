@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using DocumentFormat.OpenXml.Packaging;
@@ -156,6 +157,38 @@ try
         () => service.AppendParagraph(samplePath, new WordParagraph("bad\u0001control")),
         "Unsupported control characters must be rejected.");
     Console.WriteLine("PASS: unsupported format and invalid text inputs are rejected.");
+
+    var traversalPath = Path.Combine(temporaryRoot, "unsafe-entry.docx");
+    File.Copy(samplePath, traversalPath);
+    using (var archive = ZipFile.Open(traversalPath, ZipArchiveMode.Update))
+    {
+        var unsafeEntry = archive.CreateEntry("../outside.txt");
+        using var unsafeStream = unsafeEntry.Open();
+        await unsafeStream.WriteAsync("unsafe"u8.ToArray());
+    }
+
+    var traversalHashBefore = HashFile(traversalPath);
+    ExpectWordException(
+        () => service.ReadParagraphs(traversalPath),
+        "ZIP entries containing parent-directory traversal must be rejected.");
+    Require(
+        HashFile(traversalPath).SequenceEqual(traversalHashBefore),
+        "Rejecting an unsafe ZIP package must not modify its source bytes.");
+    Console.WriteLine("PASS: ZIP path traversal is rejected without changing source bytes.");
+
+    var compressionPath = Path.Combine(temporaryRoot, "high-compression-ratio.docx");
+    File.Copy(samplePath, compressionPath);
+    using (var archive = ZipFile.Open(compressionPath, ZipArchiveMode.Update))
+    {
+        var compressedEntry = archive.CreateEntry("word/high-ratio-test.bin", CompressionLevel.Optimal);
+        using var compressedStream = compressedEntry.Open();
+        await compressedStream.WriteAsync(new byte[128 * 1024]);
+    }
+
+    ExpectWordException(
+        () => service.ReadParagraphs(compressionPath),
+        "ZIP entries exceeding the configured compression ratio must be rejected.");
+    Console.WriteLine("PASS: excessive ZIP compression ratio is rejected.");
 
     Console.WriteLine($"VISUAL_SAMPLE={samplePath}");
     Console.WriteLine("PASS: Word Engine DOCX round-trip contract checks completed.");
