@@ -512,7 +512,6 @@ try
         () => tableService.CreateTable(tablePath, "Data", "InvalidStyleTable", "E1:F3", "TableStyleMedium99"),
         "Unsupported built-in table style identifiers must be rejected.");
 
-    var beforeTableRemoval = HashFile(tablePath);
     tableService.RemoveTable(tablePath, "Data", "RevenueTable");
     Require(tableService.ListTables(tablePath).Count == 0, "Removed table must not remain in the table inventory.");
     Require(service.Validate(tablePath).Count == 0, "Workbook after table removal must pass OpenXmlValidator.");
