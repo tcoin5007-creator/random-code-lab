@@ -435,7 +435,7 @@ public sealed class ExcelFormulaEngine
             var evaluated = arguments.Select(argument => argument.Evaluate(context)).ToArray();
             var values = evaluated.SelectMany(item => item.AsValues()).ToArray();
             var firstError = values.FirstOrDefault(value => value.IsError);
-            if (firstError.IsError && function is not ("COUNT" or "COUNTA" or "ISBLANK" or "ISNUMBER" or "ISTEXT" or "ISLOGICAL"))
+            if (firstError.IsError && function is not ("COUNT" or "COUNTA" or "COUNTBLANK" or "ISBLANK" or "ISNUMBER" or "ISTEXT" or "ISLOGICAL"))
                 return FormulaResult.Scalar(firstError);
 
             return FormulaResult.Scalar(ApplyFunction(function, evaluated, values));
