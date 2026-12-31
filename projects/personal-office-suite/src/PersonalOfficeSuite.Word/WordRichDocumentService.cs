@@ -211,7 +211,9 @@ public sealed class WordRichDocumentService
             if (pageSize is null)
             {
                 pageSize = new PageSize();
-                section.Append(pageSize);
+                var pageMarginBeforeInsert = section.GetFirstChild<PageMargin>();
+                if (pageMarginBeforeInsert is null) section.Append(pageSize);
+                else section.InsertBefore(pageSize, pageMarginBeforeInsert);
             }
 
             pageSize.Width = (uint)(layout.Landscape ? Math.Max(width, height) : Math.Min(width, height));
@@ -265,7 +267,8 @@ public sealed class WordRichDocumentService
                 var relationId = reference.Id?.Value;
                 reference.Remove();
                 if (relationId is not null
-                    && mainPart.Parts.Any(part => part.RelationshipId == relationId))
+                    && !mainPart.Document!.Descendants<HeaderReference>()
+                        .Any(other => other.Id?.Value == relationId))
                 {
                     mainPart.DeletePart(relationId);
                 }
@@ -284,9 +287,20 @@ public sealed class WordRichDocumentService
                     Type = HeaderFooterValues.Default,
                     Id = mainPart.GetIdOfPart(part)
                 };
+                var firstFooterReference = section.Elements<FooterReference>().FirstOrDefault();
                 var pageSize = section.GetFirstChild<PageSize>();
-                if (pageSize is null) section.Append(reference);
-                else section.InsertBefore(reference, pageSize);
+                if (firstFooterReference is not null)
+                {
+                    section.InsertBefore(reference, firstFooterReference);
+                }
+                else if (pageSize is not null)
+                {
+                    section.InsertBefore(reference, pageSize);
+                }
+                else
+                {
+                    section.Append(reference);
+                }
             }
 
             mainPart.Document.Save();
@@ -322,7 +336,8 @@ public sealed class WordRichDocumentService
                 var relationId = reference.Id?.Value;
                 reference.Remove();
                 if (relationId is not null
-                    && mainPart.Parts.Any(part => part.RelationshipId == relationId))
+                    && !mainPart.Document!.Descendants<FooterReference>()
+                        .Any(other => other.Id?.Value == relationId))
                 {
                     mainPart.DeletePart(relationId);
                 }
@@ -355,8 +370,8 @@ public sealed class WordRichDocumentService
                     Id = mainPart.GetIdOfPart(part)
                 };
                 var pageSize = section.GetFirstChild<PageSize>();
-                if (pageSize is null) section.Append(reference);
-                else section.InsertBefore(reference, pageSize);
+                if (pageSize is not null) section.InsertBefore(reference, pageSize);
+                else section.Append(reference);
             }
 
             mainPart.Document.Save();
@@ -617,12 +632,16 @@ public sealed class WordRichDocumentService
                         Author = string.IsNullOrWhiteSpace(author) ? "Personal Office Suite" : author,
                         Date = (timestamp ?? DateTimeOffset.UtcNow).UtcDateTime
                     };
-                    deleted.AppendChild(new Run(
-                        properties?.CloneNode(true) as RunProperties,
-                        new DeletedText(matchedText)
-                        {
-                            Space = SpaceProcessingModeValues.Preserve
-                        }));
+                    var deletedContent = new Run();
+                    if (properties is not null)
+                    {
+                        deletedContent.Append(properties.CloneNode(true));
+                    }
+                    deletedContent.Append(new DeletedText(matchedText)
+                    {
+                        Space = SpaceProcessingModeValues.Preserve
+                    });
+                    deleted.AppendChild(deletedContent);
                     paragraph.InsertBefore(deleted, run);
 
                     var inserted = new InsertedRun
