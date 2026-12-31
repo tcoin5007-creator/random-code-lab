@@ -1,71 +1,75 @@
 # Random Code Lab
 
-A small, tested Python utility for generating random integers.
+A modular Python 3.10+ utility for pseudo-random and cryptographically secure integer generation.
 
-## Features
+## Consolidated release
 
-- Inclusive minimum and maximum bounds.
-- Optional seed for reproducible results.
-- Strict input validation (booleans are not accepted as integers).
-- Command-line interface.
-- Automated tests with pytest.
+The five feature branches have been consolidated into `main`. The public API remains available from `random_number_generator.py`; implementation is separated into focused modules.
+
+### Features
+- Single integer generation with inclusive bounds and reproducible seeds.
+- Batch generation with replacement.
+- Unique sampling without replacement, with range-capacity validation.
+- Cryptographically secure generation via Python's `secrets` module.
+- TXT, JSON and CSV serialization.
+- Validated JSON configuration and command-line overrides.
+- Optional output-file writing.
+- Automated pytest suite and GitHub Actions CI across Python 3.10–3.13.
 
 ## Requirements
 
 - Python 3.10+
 - No runtime third-party dependencies.
+- pytest for development/testing.
 
-## Usage
-
-Generate one random integer between 1 and 100:
-
-```bash
-python random_number_generator.py
-```
-
-Choose custom bounds:
+## Quick start
 
 ```bash
-python random_number_generator.py --min 10 --max 500
+python random_number_generator.py --min 1 --max 49 --count 6 --unique --format json
+python random_number_generator.py --count 20 --secure --format csv --output-file results.csv
+python random_number_generator.py --config config.example.json
 ```
 
-Use a seed to reproduce the same result:
+CLI arguments override values loaded from the JSON configuration. Secure mode cannot be combined with a deterministic seed.
 
-```bash
-python random_number_generator.py --min 1 --max 6 --seed 42
-```
-
-Generate multiple values:
-
-```bash
-python random_number_generator.py --min 1 --max 49 --count 6
-```
-
-## Use as a module
+## Python API
 
 ```python
-from random_number_generator import generate_random_number
+from random_number_generator import (
+    generate_random_number,
+    generate_random_numbers,
+    sample_unique_numbers,
+    generate_secure_numbers,
+)
 
-value = generate_random_number(1, 100, seed=42)
-print(value)
+single = generate_random_number(1, 100, seed=42)
+batch = generate_random_numbers(10, 1, 100, seed=42)
+unique = sample_unique_numbers(6, 1, 49, seed=42)
+secure = generate_secure_numbers(16, 0, 9999)
 ```
 
-The function uses an isolated `random.Random` instance. Supplying a seed does not modify Python's global random state.
-
-## Run tests
+## Test
 
 ```bash
 python -m pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-## Input rules
+GitHub Actions runs the test suite for Python 3.10, 3.11, 3.12 and 3.13 on pushes and pull requests targeting `main`.
 
-- `min_value` and `max_value` must be integers; booleans are rejected.
-- `min_value` must be less than or equal to `max_value`.
-- `seed` must be an integer or `None`.
-- CLI `count` must be a positive integer.
+## Module map
 
-## License
+| Module | Responsibility |
+|---|---|
+| `random_core.py` | Base validation and seeded single-value generation |
+| `batch_generator.py` | Batch generation with replacement |
+| `unique_sampler.py` | Sampling without replacement |
+| `secure_generator.py` | Cryptographically secure generation |
+| `exporters.py` | TXT, JSON and CSV serialization |
+| `config.py` | Validated configuration model and JSON loading |
+| `random_cli.py` | Command-line orchestration |
+| `random_number_generator.py` | Stable public API and executable entry point |
 
-This project is provided under the MIT License. See [LICENSE](LICENSE).
+## Security note
+
+Python's `random` module is intended for simulation and general-purpose randomness, not secrets. Use secure mode for security-sensitive random values. Secure mode intentionally does not accept a seed.
