@@ -430,6 +430,10 @@ try
         "Advanced DOCX package failed Open XML validation: " + string.Join(" | ", richValidationErrors));
     Console.WriteLine("PASS: advanced DOCX passes full Open XML validation.");
 
+    var richSampleArtifact = Path.Combine(artifactDirectory, "word-engine-rich-sample.docx");
+    File.Copy(richPath, richSampleArtifact, overwrite: true);
+    Console.WriteLine($"RICH_VISUAL_SAMPLE={richSampleArtifact}");
+
     Console.WriteLine($"VISUAL_SAMPLE={samplePath}");
     Console.WriteLine("PASS: Word Engine DOCX and rich-authoring contract checks completed.");
 }
