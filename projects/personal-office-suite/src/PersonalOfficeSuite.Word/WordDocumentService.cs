@@ -380,27 +380,33 @@ public sealed class WordDocumentService
         bool italic,
         int fontSizeHalfPoints)
     {
-        var properties = new RunProperties(
+        var elements = new List<OpenXmlElement>
+        {
             new RunFonts
             {
                 Ascii = FontFamily,
                 HighAnsi = FontFamily,
                 EastAsia = FontFamily,
                 ComplexScript = FontFamily
-            },
-            new FontSize { Val = fontSizeHalfPoints.ToString(System.Globalization.CultureInfo.InvariantCulture) });
+            }
+        };
 
         if (bold)
         {
-            properties.Append(new Bold());
+            elements.Add(new Bold());
         }
 
         if (italic)
         {
-            properties.Append(new Italic());
+            elements.Add(new Italic());
         }
 
-        return properties;
+        elements.Add(new FontSize
+        {
+            Val = fontSizeHalfPoints.ToString(System.Globalization.CultureInfo.InvariantCulture)
+        });
+
+        return new RunProperties(elements.ToArray());
     }
 
     private static SectionProperties CreateSectionProperties() =>
