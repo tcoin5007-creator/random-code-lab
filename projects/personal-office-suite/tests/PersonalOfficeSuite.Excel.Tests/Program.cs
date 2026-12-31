@@ -68,6 +68,64 @@ try
             ? ExcelValue.FromNumber(2)
             : ExcelValue.FromNumber(3)).Number == 5,
         "SUM must aggregate a referenced cell range.");
+
+    var coercionFixture = new Dictionary<string, ExcelValue>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["A1"] = ExcelValue.FromText("5"),
+        ["A2"] = ExcelValue.FromBoolean(true),
+        ["A3"] = ExcelValue.FromNumber(3),
+        ["A4"] = ExcelValue.Blank,
+        ["A5"] = ExcelValue.FromText("not numeric"),
+        ["A6"] = ExcelValue.Error("#N/A")
+    };
+    ExcelValue ResolveCoercionCell(string reference) =>
+        coercionFixture.TryGetValue(reference, out var value) ? value : ExcelValue.Blank;
+
+    Require(
+        engine.Calculate("=SUM(\"5\",15,TRUE)", ResolveCoercionCell).Number == 21,
+        "SUM must coerce numeric text and logical values supplied as direct scalar arguments.");
+    Require(
+        engine.Calculate("=SUM(A1:A4)", ResolveCoercionCell).Number == 3,
+        "SUM must ignore text and logical values stored in a referenced range.");
+    Require(
+        engine.Calculate("=SUM(A1,A2,2)", ResolveCoercionCell).Number == 2,
+        "SUM must ignore text and logical values supplied through individual cell references.");
+    Require(
+        engine.Calculate("=AVERAGE(\"5\",15,TRUE)", ResolveCoercionCell).Number == 15,
+        "AVERAGE must not count direct text representations of numbers or direct logical values.");
+    Require(
+        engine.Calculate("=AVERAGE(A1:A4)", ResolveCoercionCell).Number == 3,
+        "AVERAGE must ignore text, logical values and blanks in a referenced range.");
+    Require(
+        engine.Calculate("=MIN(\"5\",15,TRUE)", ResolveCoercionCell).Number == 1,
+        "MIN must coerce numeric text and logical values supplied directly as arguments.");
+    Require(
+        engine.Calculate("=MIN(A1:A4)", ResolveCoercionCell).Number == 3,
+        "MIN must ignore text and logical values supplied through a referenced range.");
+    Require(
+        engine.Calculate("=COUNT(\"5\",15,TRUE)", ResolveCoercionCell).Number == 3,
+        "COUNT must count numeric text and logical values supplied directly as arguments.");
+    Require(
+        engine.Calculate("=COUNT(A1:A4)", ResolveCoercionCell).Number == 1,
+        "COUNT must count only numeric cells in a referenced range.");
+    Require(
+        engine.Calculate("=COUNT(A1,A2,A3)", ResolveCoercionCell).Number == 1,
+        "COUNT must ignore text and logical values supplied by individual cell references.");
+    Require(
+        engine.Calculate("=COUNTBLANK(A1:A4)", ResolveCoercionCell).Number == 1,
+        "COUNTBLANK must count blank cells within a cell/range reference.");
+    Require(
+        engine.Calculate("=COUNTBLANK(\"x\")", ResolveCoercionCell).ErrorCode == "#VALUE!",
+        "COUNTBLANK must reject a direct scalar argument instead of treating it as a reference.");
+    Require(
+        engine.Calculate("=SUM(\"not numeric\")", ResolveCoercionCell).ErrorCode == "#VALUE!",
+        "SUM must return #VALUE! for direct text that cannot be coerced to a number.");
+    Require(
+        engine.Calculate("=AVERAGE(\"not numeric\",2)", ResolveCoercionCell).ErrorCode == "#VALUE!",
+        "AVERAGE must return #VALUE! when a direct text argument is not numeric.");
+    Require(
+        engine.Calculate("=MIN(\"not numeric\",2)", ResolveCoercionCell).ErrorCode == "#VALUE!",
+        "MIN must return #VALUE! when a direct text argument cannot be coerced.");
     Require(
         engine.GetDependencies("=A1+B2").SetEquals(["A1", "B2"]),
         "Formula dependency extraction must return referenced cells.");
