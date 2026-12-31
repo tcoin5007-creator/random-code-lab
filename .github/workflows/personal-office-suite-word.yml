@@ -6,6 +6,7 @@ on:
       - "pos/**"
     paths:
       - "projects/personal-office-suite/src/PersonalOfficeSuite.Word/**"
+      - "projects/personal-office-suite/src/PersonalOfficeSuite.Word.Cli/**"
       - "projects/personal-office-suite/src/PersonalOfficeSuite.Core/**"
       - "projects/personal-office-suite/tests/PersonalOfficeSuite.Word.Tests/**"
       - "projects/personal-office-suite/tests/PersonalOfficeSuite.ContractChecks/**"
@@ -18,6 +19,7 @@ on:
       - "pos/**"
     paths:
       - "projects/personal-office-suite/src/PersonalOfficeSuite.Word/**"
+      - "projects/personal-office-suite/src/PersonalOfficeSuite.Word.Cli/**"
       - "projects/personal-office-suite/src/PersonalOfficeSuite.Core/**"
       - "projects/personal-office-suite/tests/PersonalOfficeSuite.Word.Tests/**"
       - "projects/personal-office-suite/tests/PersonalOfficeSuite.ContractChecks/**"
@@ -69,8 +71,28 @@ jobs:
       - name: Restore Word Engine test project
         run: dotnet restore tests/PersonalOfficeSuite.Word.Tests/PersonalOfficeSuite.Word.Tests.csproj
 
-      - name: Build Word Engine and contract tests
-        run: dotnet build tests/PersonalOfficeSuite.Word.Tests/PersonalOfficeSuite.Word.Tests.csproj --configuration Release --no-restore
+      - name: Build Word Engine, CLI and contract tests
+        run: |
+          dotnet build tests/PersonalOfficeSuite.Word.Tests/PersonalOfficeSuite.Word.Tests.csproj --configuration Release --no-restore
+          dotnet build src/PersonalOfficeSuite.Word.Cli/PersonalOfficeSuite.Word.Cli.csproj --configuration Release
+
+      - name: Run standalone CLI end-to-end checks
+        run: |
+          mkdir -p artifacts/word-cli
+          cat > artifacts/word-cli/definition.json <<'JSON'
+          {
+            "title": "CLI verification",
+            "paragraphs": [
+              { "text": "DOCX CLI create/read/append/validate end-to-end test." },
+              { "text": "Formatting survives the package write.", "bold": true }
+            ]
+          }
+          JSON
+          dotnet run --project src/PersonalOfficeSuite.Word.Cli/PersonalOfficeSuite.Word.Cli.csproj --configuration Release --no-build -- create artifacts/word-cli/definition.json artifacts/word-cli/cli-output.docx
+          dotnet run --project src/PersonalOfficeSuite.Word.Cli/PersonalOfficeSuite.Word.Cli.csproj --configuration Release --no-build -- read artifacts/word-cli/cli-output.docx > artifacts/word-cli/read-output.json
+          dotnet run --project src/PersonalOfficeSuite.Word.Cli/PersonalOfficeSuite.Word.Cli.csproj --configuration Release --no-build -- append artifacts/word-cli/cli-output.docx "CLI append completed." --italic
+          dotnet run --project src/PersonalOfficeSuite.Word.Cli/PersonalOfficeSuite.Word.Cli.csproj --configuration Release --no-build -- validate artifacts/word-cli/cli-output.docx
+          python -c "import json; p=json.load(open('artifacts/word-cli/read-output.json')); assert len(p)==3 and p[0]=='CLI verification'"
 
       - name: Run DOCX create/edit/reopen and preservation checks
         run: dotnet run --project tests/PersonalOfficeSuite.Word.Tests/PersonalOfficeSuite.Word.Tests.csproj --configuration Release --no-build -- --artifacts artifacts/word
