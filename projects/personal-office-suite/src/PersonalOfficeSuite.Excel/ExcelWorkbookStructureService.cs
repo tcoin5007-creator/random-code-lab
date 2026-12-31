@@ -235,7 +235,7 @@ public sealed class ExcelWorkbookStructureService
                     name,
                     sheet.SheetId?.Value ?? 0U,
                     index,
-                    NormalizeVisibilityState(sheet.State?.Value.ToString()),
+                    NormalizeVisibilityState(sheet.State?.InnerText),
                     part.Worksheet?.SheetDimension?.Reference?.Value);
             }).ToArray();
         }
