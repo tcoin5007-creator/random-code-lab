@@ -59,6 +59,67 @@ internal static class Program
                         JsonOptions));
                     return 0;
                 }
+                case "keygen":
+                {
+                    RequirePositionals(args, 4);
+                    var keyId = RequiredOption(args, "--key-id");
+                    if (!PluginKeyIdIsValid(keyId))
+                        throw new CommandUsageException("Key ID must be 3–128 characters and contain only letters, numbers, dot, underscore or hyphen.");
+                    var privatePath = Path.GetFullPath(args[1]);
+                    var publicPath = Path.GetFullPath(args[2]);
+                    var trustPath = Path.GetFullPath(args[3]);
+                    if (new[] { privatePath, publicPath, trustPath }.Distinct(
+                        OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal).Count() != 3)
+                        throw new CommandUsageException("Private key, public key and trust-store paths must be different.");
+                    if (new[] { privatePath, publicPath, trustPath }.Any(File.Exists))
+                        throw new CommandUsageException("Key generation never overwrites existing files.");
+
+                    var createdPaths = new List<string>();
+                    try
+                    {
+                        using var rsa = RSA.Create(3072);
+                        var privatePem = rsa.ExportPkcs8PrivateKeyPem();
+                        var publicPem = rsa.ExportSubjectPublicKeyInfoPem();
+                        var trustJson = JsonSerializer.Serialize(
+                            new Dictionary<string, string> { [keyId] = publicPem },
+                            JsonOptions);
+
+                        WriteNewFile(privatePath, privatePem);
+                        createdPaths.Add(privatePath);
+                        if (!OperatingSystem.IsWindows())
+                            File.SetUnixFileMode(privatePath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+
+                        WriteNewFile(publicPath, publicPem);
+                        createdPaths.Add(publicPath);
+                        WriteNewFile(trustPath, trustJson);
+                        createdPaths.Add(trustPath);
+
+                        Console.WriteLine(JsonSerializer.Serialize(new
+                        {
+                            created = true,
+                            keyId,
+                            algorithm = PluginPackageLimits.SignatureAlgorithm,
+                            privateKeyPath = privatePath,
+                            publicKeyPath = publicPath,
+                            trustStorePath = trustPath,
+                            privateKeyPermissions = OperatingSystem.IsWindows()
+                                ? "platform ACL; restrict to the release operator"
+                                : "owner read/write only (0600)"
+                        }, JsonOptions));
+                        return 0;
+                    }
+                    catch
+                    {
+                        foreach (var createdPath in createdPaths)
+                        {
+                            try { File.Delete(createdPath); }
+                            catch (IOException) { }
+                            catch (UnauthorizedAccessException) { }
+                        }
+
+                        throw;
+                    }
+                }
                 case "sign":
                 {
                     RequirePositionals(args, 2);
@@ -112,6 +173,25 @@ internal static class Program
         }
     }
 
+    private static bool PluginKeyIdIsValid(string value) =>
+        !string.IsNullOrWhiteSpace(value)
+        && value.Length is >= 3 and <= 128
+        && value.All(character =>
+            char.IsAsciiLetterOrDigit(character)
+            || character is '.' or '_' or '-');
+
+    private static void WriteNewFile(string path, string content)
+    {
+        var directory = Path.GetDirectoryName(path)
+            ?? throw new CommandUsageException("Output file path must include a valid directory.");
+        Directory.CreateDirectory(directory);
+        using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        using var writer = new StreamWriter(stream, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        writer.Write(content);
+        writer.Flush();
+        stream.Flush(flushToDisk: true);
+    }
+
     private static void RequirePositionals(string[] args, int expectedCount)
     {
         var positionals = args.TakeWhile(argument => !argument.StartsWith("--", StringComparison.Ordinal)).Count();
@@ -142,6 +222,7 @@ internal static class Program
         writer.WriteLine("Personal Office Suite plugin package manager");
         writer.WriteLine();
         writer.WriteLine("Commands:");
+        writer.WriteLine("  pos-plugin keygen <private.pem> <public.pem> <trust.json> --key-id <key-id>");
         writer.WriteLine("  pos-plugin inspect <package.posplug> --trust-store <trust.json> --host-api-version <version>");
         writer.WriteLine("  pos-plugin sign <package.posplug> --private-key <private.pem> --key-id <key-id>");
         writer.WriteLine("  pos-plugin install <package.posplug> --store <directory> --trust-store <trust.json> --host-api-version <version>");
