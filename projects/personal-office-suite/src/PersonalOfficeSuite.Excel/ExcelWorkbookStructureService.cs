@@ -26,7 +26,8 @@ public enum ExcelWorksheetVisibility
 /// Source packages are preflighted with the shared archive safety validator before parsing;
 /// mutations run on a same-directory temporary copy and pass OpenXmlValidator before replace.
 /// Rename/delete are intentionally conservative to avoid silently breaking formula references
-/// or dropping package relationships the engine does not yet understand.
+/// or dropping package relationships the engine does not yet understand. The public operations
+/// are covered by close/reopen, reference-protection and byte-preservation regression tests.
 /// </summary>
 public sealed class ExcelWorkbookStructureService
 {
