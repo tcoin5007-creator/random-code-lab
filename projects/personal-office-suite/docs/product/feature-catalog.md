@@ -239,7 +239,7 @@ The initial local-first storage adapter provides immutable content-addressed blo
 
 | Feature ID | Implemented subset | Status | Evidence |
 |---|---|---|---|
-| SHR-003 | Create and append immutable resource versions with expected-version checks, atomic metadata replacement and read-old-version support | VERIFIED for the bounded local resource-store profile |
+| SHR-003 | Create, inspect manifest, append immutable resource versions with expected-version checks, atomic metadata replacement and read-old-version support | VERIFIED for the bounded local resource-store profile |
 | SHR-012 | Bounded content input, safe identifiers/file names, no-follow/reparse-point checks, SHA-256 verification, per-resource process lock | VERIFIED for the bounded local resource-store profile |
 | SHR-013 | Content-addressed storage and metadata-based version history for local resource bytes | VERIFIED for the bounded local resource-store profile |
 
