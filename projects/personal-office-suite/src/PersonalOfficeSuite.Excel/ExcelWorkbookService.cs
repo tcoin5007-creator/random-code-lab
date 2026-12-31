@@ -34,7 +34,12 @@ public sealed class ExcelWorkbookService
             using (var document = SpreadsheetDocument.Create(temporary, SpreadsheetDocumentType.Workbook))
             {
                 var workbookPart = document.AddWorkbookPart();
-                workbookPart.Workbook = new Workbook();
+                workbookPart.Workbook = new Workbook(
+                    new BookViews(new WorkbookView
+                    {
+                        ActiveTab = 0U,
+                        FirstSheet = 0U
+                    }));
                 var worksheetPart = workbookPart.AddNewPart<WorksheetPart>();
                 worksheetPart.Worksheet = new Worksheet(new SheetData());
                 var sheets = workbookPart.Workbook.AppendChild(new Sheets());
@@ -301,7 +306,10 @@ public sealed class ExcelWorkbookService
                 ValidateWorksheetName(sheet.Name?.Value ?? string.Empty);
             }
             var errors = new OpenXmlValidator().Validate(document).Take(20)
-                .Select(error => error.Description ?? "Unknown Open XML validation error.").ToArray();
+                .Select(error =>
+                    $"{error.Description ?? "Unknown Open XML validation error."} "
+                    + $"[Part: {error.Part?.Uri ?? new Uri("/", UriKind.Relative)}, Path: {error.Path?.XPath ?? "unknown"}, Node: {error.Node?.LocalName ?? "unknown"}]")
+                .ToArray();
             return errors;
         }
         catch (ExcelWorkbookException) { throw; }

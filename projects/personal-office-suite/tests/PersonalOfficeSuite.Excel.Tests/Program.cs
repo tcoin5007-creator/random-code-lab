@@ -1,4 +1,7 @@
 using System.IO.Compression;
+using System.Security.Cryptography;
+using DocumentFormat.OpenXml.Packaging;
+using DocumentFormat.OpenXml.Spreadsheet;
 using PersonalOfficeSuite.Excel;
 
 static void Require(bool condition, string message)
@@ -19,6 +22,8 @@ static void ExpectFormulaException(Action action, string message)
     catch (ExcelFormulaException) { return; }
     throw new InvalidOperationException(message);
 }
+static byte[] HashFile(string path) => SHA256.HashData(File.ReadAllBytes(path));
+
 
 var root = Path.Combine(Path.GetTempPath(), "pos-excel-tests-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(root);
@@ -174,6 +179,561 @@ try
     ExpectExcelException(() => service.SetText(path, "Data", "A0", "invalid"), "Row zero must be rejected.");
     ExpectExcelException(() => service.Create(Path.Combine(root, "bad.xlsx"), "Bad/Name"), "Invalid worksheet name must be rejected.");
     Console.WriteLine("PASS: XLSX create, literal cell round-trip, formula storage, validation and bounds.");
+
+    var structurePath = Path.Combine(root, "worksheet-structure.xlsx");
+    service.Create(structurePath, "Data");
+    var structure = new ExcelWorkbookStructureService();
+
+    structure.AddWorksheet(structurePath, "Forecast", position: 0);
+    var orderedSheets = structure.ListWorksheets(structurePath);
+    Require(
+        orderedSheets.Select(sheet => sheet.Name).SequenceEqual(["Forecast", "Data"]),
+        "Adding a worksheet at position zero must preserve the requested sheet order.");
+    Require(
+        orderedSheets[0].Position == 0 && orderedSheets[1].Position == 1,
+        "Worksheet inventory must return zero-based positions.");
+    ExpectExcelException(
+        () => structure.AddWorksheet(structurePath, "forecast"),
+        "Worksheet names must be unique case-insensitively.");
+    ExpectExcelException(
+        () => structure.AddWorksheet(structurePath, "Bad:Name"),
+        "Invalid Excel worksheet characters must be rejected.");
+
+    structure.RenameWorksheet(structurePath, "Forecast", "Projection");
+    Require(
+        structure.ListWorksheets(structurePath)[0].Name == "Projection",
+        "Worksheet rename must persist after package close and reopen.");
+
+    structure.MoveWorksheet(structurePath, "Data", newPosition: 0);
+    orderedSheets = structure.ListWorksheets(structurePath);
+    Require(
+        orderedSheets.Select(sheet => sheet.Name).SequenceEqual(["Data", "Projection"]),
+        "Worksheet reorder must persist the new workbook tab order.");
+
+    structure.SetWorksheetVisibility(structurePath, "Data", ExcelWorksheetVisibility.Hidden);
+    var hiddenSheets = structure.ListWorksheets(structurePath);
+    Require(
+        hiddenSheets.Single(sheet => sheet.Name == "Data").State == "Hidden",
+        "Hidden worksheet state must persist.");
+    using (var document = SpreadsheetDocument.Open(structurePath, false))
+    {
+        var workbook = document.WorkbookPart!.Workbook!;
+        var activeTab = workbook.BookViews!.Elements<WorkbookView>().First().ActiveTab!.Value;
+        Require(activeTab == 1U, "Hiding the active worksheet must select the remaining visible worksheet.");
+    }
+
+    structure.SetWorksheetVisibility(structurePath, "Data", ExcelWorksheetVisibility.Visible);
+    structure.SetWorksheetVisibility(structurePath, "Projection", ExcelWorksheetVisibility.VeryHidden);
+    Require(
+        structure.ListWorksheets(structurePath).Single(sheet => sheet.Name == "Projection").State == "VeryHidden",
+        "VeryHidden worksheet state must persist.");
+    structure.SetWorksheetVisibility(structurePath, "Projection", ExcelWorksheetVisibility.Visible);
+
+    service.SetText(structurePath, "Projection", "A1", "Referenced Sheet");
+    service.SetFormula(structurePath, "Data", "B1", "'Projection'!A1");
+    var beforeBlockedRename = HashFile(structurePath);
+    ExpectExcelException(
+        () => structure.RenameWorksheet(structurePath, "Projection", "Forecast2027"),
+        "Renaming a worksheet referenced by a formula must be blocked until formula references can be rewritten safely.");
+    Require(
+        HashFile(structurePath).SequenceEqual(beforeBlockedRename),
+        "A rejected worksheet rename must leave the original workbook bytes unchanged.");
+
+    var beforeBlockedDelete = HashFile(structurePath);
+    ExpectExcelException(
+        () => structure.DeleteWorksheet(structurePath, "Projection"),
+        "Deleting a worksheet referenced by another worksheet formula must be blocked.");
+    Require(
+        HashFile(structurePath).SequenceEqual(beforeBlockedDelete),
+        "A rejected worksheet deletion must leave the original workbook bytes unchanged.");
+
+    service.SetText(structurePath, "Data", "B1", "No longer a reference");
+    structure.DeleteWorksheet(structurePath, "Projection");
+    Require(
+        structure.ListWorksheets(structurePath).Select(sheet => sheet.Name).SequenceEqual(["Data"]),
+        "Deleting an unreferenced worksheet must remove its workbook sheet entry and part.");
+
+    ExpectExcelException(
+        () => structure.SetWorksheetVisibility(structurePath, "Data", ExcelWorksheetVisibility.Hidden),
+        "The final visible worksheet must not be hidden.");
+    var beforeInvalidMove = HashFile(structurePath);
+    ExpectExcelException(
+        () => structure.MoveWorksheet(structurePath, "Data", newPosition: 1),
+        "Moving a worksheet outside the workbook range must be rejected.");
+    Require(
+        HashFile(structurePath).SequenceEqual(beforeInvalidMove),
+        "An invalid worksheet move must leave the original workbook bytes unchanged.");
+
+    ExpectExcelException(
+        () => structure.DeleteWorksheet(structurePath, "Data"),
+        "The final worksheet must not be deleted.");
+    Require(service.Validate(structurePath).Count == 0,
+        "Workbook structure lifecycle operations must preserve Open XML validity.");
+
+    var activeDeletePath = Path.Combine(root, "active-worksheet-delete.xlsx");
+    service.Create(activeDeletePath, "VisibleA");
+    structure.AddWorksheet(activeDeletePath, "HiddenB", position: 1);
+    structure.AddWorksheet(activeDeletePath, "ActiveC", position: 1);
+    using (var document = SpreadsheetDocument.Open(activeDeletePath, true))
+    {
+        var workbook = document.WorkbookPart!.Workbook!;
+        workbook.BookViews!.Elements<WorkbookView>().First().ActiveTab = 1U;
+        workbook.Save();
+    }
+
+    structure.SetWorksheetVisibility(activeDeletePath, "HiddenB", ExcelWorksheetVisibility.Hidden);
+    using (var document = SpreadsheetDocument.Open(activeDeletePath, false))
+    {
+        var workbook = document.WorkbookPart!.Workbook!;
+        var sheets = workbook.Sheets!.Elements<Sheet>().ToArray();
+        var activeTab = checked((int)workbook.BookViews!.Elements<WorkbookView>().First().ActiveTab!.Value);
+        Require(
+            sheets[activeTab].Name?.Value == "ActiveC",
+            "Hiding a non-active worksheet must preserve the user's active worksheet.");
+    }
+
+    using (var document = SpreadsheetDocument.Open(activeDeletePath, true))
+    {
+        var workbook = document.WorkbookPart!.Workbook!;
+        workbook.BookViews!.Elements<WorkbookView>().First().ActiveTab = 2U;
+        workbook.Save();
+    }
+    structure.SetWorksheetVisibility(activeDeletePath, "HiddenB", ExcelWorksheetVisibility.Hidden);
+    using (var document = SpreadsheetDocument.Open(activeDeletePath, false))
+    {
+        var workbook = document.WorkbookPart!.Workbook!;
+        var sheets = workbook.Sheets!.Elements<Sheet>().ToArray();
+        var activeTab = checked((int)workbook.BookViews!.Elements<WorkbookView>().First().ActiveTab!.Value);
+        Require(
+            sheets[activeTab].Name?.Value == "ActiveC",
+            "Visibility updates must repair an ActiveTab that points to an already hidden worksheet.");
+    }
+
+    structure.DeleteWorksheet(activeDeletePath, "ActiveC");
+    var afterActiveDelete = structure.ListWorksheets(activeDeletePath);
+    Require(
+        afterActiveDelete.Select(sheet => sheet.Name).SequenceEqual(["VisibleA", "HiddenB"]),
+        "Deleting the active worksheet must retain the remaining tab order.");
+    using (var document = SpreadsheetDocument.Open(activeDeletePath, false))
+    {
+        var workbook = document.WorkbookPart!.Workbook!;
+        var sheets = workbook.Sheets!.Elements<Sheet>().ToArray();
+        var activeTab = checked((int)workbook.BookViews!.Elements<WorkbookView>().First().ActiveTab!.Value);
+        Require(activeTab < sheets.Length, "ActiveTab must remain inside the worksheet collection after deletion.");
+        Require(
+            sheets[activeTab].State?.Value != SheetStateValues.Hidden
+                && sheets[activeTab].State?.Value != SheetStateValues.VeryHidden,
+            "Deleting an active worksheet must never select a hidden remaining worksheet.");
+        Require(
+            sheets[activeTab].Name?.Value == "VisibleA",
+            "Deleting an active worksheet must select the nearest eligible visible worksheet.");
+    }
+
+    var beforeLastVisibleDelete = HashFile(activeDeletePath);
+    ExpectExcelException(
+        () => structure.DeleteWorksheet(activeDeletePath, "VisibleA"),
+        "Deleting the last visible worksheet must be rejected even when hidden worksheets remain.");
+    Require(
+        HashFile(activeDeletePath).SequenceEqual(beforeLastVisibleDelete),
+        "Rejecting deletion of the final visible worksheet must preserve the original workbook bytes.");
+
+    structure.SetWorksheetVisibility(activeDeletePath, "HiddenB", ExcelWorksheetVisibility.Visible);
+    structure.DeleteWorksheet(activeDeletePath, "VisibleA");
+    var finalVisibleSheets = structure.ListWorksheets(activeDeletePath);
+    Require(
+        finalVisibleSheets.Count == 1 && finalVisibleSheets[0].Name == "HiddenB"
+            && finalVisibleSheets[0].State == "Visible",
+        "Deleting a visible worksheet must be allowed when another visible worksheet remains.");
+    Require(service.Validate(activeDeletePath).Count == 0,
+        "Active-tab recovery after worksheet deletion must preserve Open XML validity.");
+
+    var scopedNamesPath = Path.Combine(root, "worksheet-scoped-names.xlsx");
+    service.Create(scopedNamesPath, "Alpha");
+    structure.AddWorksheet(scopedNamesPath, "Beta");
+    structure.AddWorksheet(scopedNamesPath, "Gamma");
+    using (var document = SpreadsheetDocument.Open(scopedNamesPath, true))
+    {
+        var workbook = document.WorkbookPart!.Workbook!;
+        var definedNames = workbook.DefinedNames ?? workbook.AppendChild(new DefinedNames());
+        definedNames.Append(new DefinedName { Name = "AlphaLocal", LocalSheetId = 0U, Text = "$A$1" });
+        definedNames.Append(new DefinedName { Name = "BetaLocal", LocalSheetId = 1U, Text = "$A$1" });
+        definedNames.Append(new DefinedName { Name = "GammaLocal", LocalSheetId = 2U, Text = "$A$1" });
+        workbook.Save();
+    }
+    Require(service.Validate(scopedNamesPath).Count == 0,
+        "Worksheet-scoped defined-name fixtures must remain valid before structural changes.");
+
+    structure.AddWorksheet(scopedNamesPath, "Inserted", position: 1);
+    using (var document = SpreadsheetDocument.Open(scopedNamesPath, false))
+    {
+        var names = document.WorkbookPart!.Workbook!.DefinedNames!.Elements<DefinedName>()
+            .ToDictionary(item => item.Name!.Value!, item => item.LocalSheetId!.Value, StringComparer.Ordinal);
+        Require(names["AlphaLocal"] == 0U, "Inserting a worksheet must not move scopes before the insertion point.");
+        Require(names["BetaLocal"] == 2U, "Inserting a worksheet must increment later worksheet-scoped name indexes.");
+        Require(names["GammaLocal"] == 3U, "Inserting a worksheet must preserve the owner of every later scoped name.");
+    }
+
+    structure.MoveWorksheet(scopedNamesPath, "Gamma", newPosition: 1);
+    using (var document = SpreadsheetDocument.Open(scopedNamesPath, false))
+    {
+        var names = document.WorkbookPart!.Workbook!.DefinedNames!.Elements<DefinedName>()
+            .ToDictionary(item => item.Name!.Value!, item => item.LocalSheetId!.Value, StringComparer.Ordinal);
+        Require(names["GammaLocal"] == 1U, "Moving a worksheet must move its local defined-name scope with it.");
+        Require(names["BetaLocal"] == 3U, "Moving a worksheet must shift the scopes of intervening worksheets.");
+        Require(names["AlphaLocal"] == 0U, "Moving a later worksheet must not change earlier worksheet scopes.");
+    }
+
+    structure.DeleteWorksheet(scopedNamesPath, "Inserted");
+    using (var document = SpreadsheetDocument.Open(scopedNamesPath, false))
+    {
+        var names = document.WorkbookPart!.Workbook!.DefinedNames!.Elements<DefinedName>()
+            .ToDictionary(item => item.Name!.Value!, item => item.LocalSheetId!.Value, StringComparer.Ordinal);
+        Require(names["BetaLocal"] == 2U, "Deleting a worksheet must decrement later local defined-name indexes.");
+        Require(names["GammaLocal"] == 1U, "Deleting a worksheet must preserve the moved worksheet's local scope.");
+    }
+
+    var beforeScopedNameDelete = HashFile(scopedNamesPath);
+    ExpectExcelException(
+        () => structure.DeleteWorksheet(scopedNamesPath, "Alpha"),
+        "Deleting a worksheet that owns locally scoped defined names must be rejected.");
+    Require(
+        HashFile(scopedNamesPath).SequenceEqual(beforeScopedNameDelete),
+        "Rejecting deletion of a worksheet with local defined names must preserve the original workbook bytes.");
+    Require(service.Validate(scopedNamesPath).Count == 0,
+        "Worksheet-scoped defined-name index maintenance must preserve Open XML validity.");
+
+    Console.WriteLine("PASS: worksheet lifecycle, formula and scoped-name guards, active-tab recovery and atomic failure preservation.");
+
+    var stylePath = Path.Combine(root, "styles.xlsx");
+    service.Create(stylePath, "Report");
+    service.SetNumber(stylePath, "Report", "B1", 1234.5);
+    service.SetNumber(stylePath, "Report", "B2", 2000);
+    service.SetNumber(stylePath, "Report", "B3", 3000);
+    var styleService = new ExcelCellStyleService();
+    var styleDefinition = new ExcelCellStyleDefinition(
+        FontName: "Arial",
+        FontSizePoints: 12,
+        Bold: true,
+        Underline: true,
+        FontColorArgb: "FF112233",
+        FillColorArgb: "FFFFCC00",
+        BorderStyle: ExcelBorderStyle.Thin,
+        BorderColorArgb: "FF445566",
+        HorizontalAlignment: ExcelCellHorizontalAlignment.Center,
+        VerticalAlignment: ExcelCellVerticalAlignment.Center,
+        WrapText: true,
+        NumberFormatCode: "#,##0.00");
+    var styled = styleService.ApplyStyle(stylePath, "Report", "B1:B3", styleDefinition);
+    Require(styled.CellsUpdated == 3, "Style range operation must assign a style to exactly three cells.");
+    Require(styled.NumberFormatId >= 164, "Custom number format must use a custom format ID.");
+    var styleInfo = styleService.InspectStyles(stylePath, "Report", "B1").Single();
+    Require(styleInfo.Bold, "Cell style must preserve bold font.");
+    Require(styleInfo.Underline, "Cell style must preserve underline font.");
+    Require(styleInfo.FontName == "Arial", "Cell style must preserve font name.");
+    Require(styleInfo.FontSize == "12", "Cell style must preserve font size.");
+    Require(styleInfo.FontColorArgb == "FF112233", "Cell style must preserve font color.");
+    Require(styleInfo.FillColorArgb == "FFFFCC00", "Cell style must preserve solid fill color.");
+    Require(styleInfo.LeftBorderStyle == "Thin", "Cell style must preserve border style.");
+    Require(styleInfo.BorderColorArgb == "FF445566", "Cell style must preserve border color.");
+    Require(styleInfo.NumberFormatId == styled.NumberFormatId, "Cell style must retain custom number format.");
+    Require(styleInfo.HorizontalAlignment == "Center", "Cell style must preserve horizontal alignment.");
+    Require(styleInfo.VerticalAlignment == "Center", "Cell style must preserve vertical alignment.");
+    Require(styleInfo.WrapText, "Cell style must enable text wrapping.");
+
+    using (var document = SpreadsheetDocument.Open(stylePath, true))
+    {
+        var workbookPart = document.WorkbookPart!;
+        var stylesheet = workbookPart.WorkbookStylesPart!.Stylesheet!;
+        var baseFont = stylesheet.Fonts!.Elements<Font>().First();
+        var firstBaseFontChild = baseFont.FirstChild
+            ?? throw new InvalidOperationException("The base font fixture must contain schema-ordered children.");
+        baseFont.InsertBefore(new Bold { Val = false }, firstBaseFontChild);
+        var fontSize = baseFont.GetFirstChild<FontSize>()
+            ?? throw new InvalidOperationException("The base font fixture must include a size element.");
+        baseFont.InsertBefore(new Underline { Val = UnderlineValues.None }, fontSize);
+
+        var cellFormats = stylesheet.CellFormats!;
+        var disabledFontStyle = new CellFormat { FontId = 0U, ApplyFont = true };
+        cellFormats.Append(disabledFontStyle);
+        cellFormats.Count = (uint)cellFormats.Elements<CellFormat>().Count();
+        var disabledFontStyleIndex = (uint)(cellFormats.Elements<CellFormat>().Count() - 1);
+
+        var sheet = workbookPart.Workbook!.Sheets!.Elements<Sheet>()
+            .Single(item => item.Name?.Value == "Report");
+        var worksheetPart = (WorksheetPart)workbookPart.GetPartById(sheet.Id!);
+        var sheetData = worksheetPart.Worksheet!.GetFirstChild<SheetData>()
+            ?? throw new InvalidOperationException("The style inspection fixture requires SheetData.");
+        sheetData.Append(new Row(
+            new Cell { CellReference = "B4", StyleIndex = disabledFontStyleIndex })
+        { RowIndex = 4U });
+
+        stylesheet.Save();
+        worksheetPart.Worksheet.Save();
+    }
+    var disabledFontInfo = styleService.InspectStyles(stylePath, "Report", "B4").Single();
+    Require(!disabledFontInfo.Bold, "An explicit OOXML bold=false flag must be inspected as false.");
+    Require(!disabledFontInfo.Underline, "An explicit OOXML underline=none flag must be inspected as false.");
+    Require(service.Validate(stylePath).Count == 0,
+        "Explicitly disabled font flags must remain a valid OOXML styles part.");
+
+    var duplicateStyle = styleService.ApplyStyle(stylePath, "Report", "B2", styleDefinition);
+    Require(
+        duplicateStyle.StyleIndex == styled.StyleIndex,
+        "Identical cell style definitions must reuse the existing style index.");
+    Require(service.Validate(stylePath).Count == 0, "Styled XLSX workbook must pass OpenXmlValidator.");
+
+    var beforeInvalidStyle = HashFile(stylePath);
+    ExpectExcelException(
+        () => styleService.ApplyStyle(stylePath, "Report", "A1:XFD1048576", styleDefinition),
+        "Cell style operations must reject ranges exceeding the configured 100,000-cell limit.");
+    ExpectExcelException(
+        () => styleService.ApplyStyle(
+            stylePath,
+            "Report",
+            "A1",
+            new ExcelCellStyleDefinition(FillColorArgb: "NOT-A-COLOR")),
+        "Invalid style colors must be rejected.");
+    ExpectExcelException(
+        () => styleService.ApplyStyle(
+            stylePath,
+            "Report",
+            "A1",
+            new ExcelCellStyleDefinition(BorderColorArgb: "FF112233")),
+        "A border color without a border style must be rejected instead of silently ignored.");
+    ExpectExcelException(
+        () => styleService.ApplyStyle(
+            stylePath,
+            "Report",
+            "A1",
+            new ExcelCellStyleDefinition(NumberFormatCode: "   ")),
+        "A whitespace-only custom number format must be rejected instead of silently ignored.");
+    ExpectExcelException(
+        () => styleService.ApplyStyle(
+            stylePath,
+            "Report",
+            "A1",
+            new ExcelCellStyleDefinition(FontName: "   ")),
+        "A whitespace-only font name must be rejected instead of silently ignored.");
+    Require(
+        HashFile(stylePath).SequenceEqual(beforeInvalidStyle),
+        "Rejected style operations must leave the original workbook unchanged.");
+    Console.WriteLine("PASS: cell style/number format deduplication, range formatting and invalid-style atomicity.");
+
+    var validationPath = Path.Combine(root, "data-validation.xlsx");
+    service.Create(validationPath, "Input");
+    service.SetNumber(validationPath, "Input", "A1", 50);
+    var validationService = new ExcelDataValidationService();
+    validationService.SetValidation(
+        validationPath,
+        "Input",
+        "B2:B20",
+        new ExcelDataValidationDefinition(
+            ExcelDataValidationType.List,
+            "\"Open,Closed,Pending\"",
+            AllowBlank: false,
+            ShowErrorMessage: true,
+            ErrorTitle: "Invalid status",
+            ErrorMessage: "Choose a listed status.",
+            ErrorStyle: ExcelDataValidationErrorStyle.Stop,
+            ShowInputMessage: true,
+            InputTitle: "Status",
+            InputMessage: "Select the current processing status."));
+    validationService.SetValidation(
+        validationPath,
+        "Input",
+        "C2:C20",
+        new ExcelDataValidationDefinition(
+            ExcelDataValidationType.Decimal,
+            "0",
+            "100",
+            Operator: ExcelDataValidationOperator.Between,
+            AllowBlank: true,
+            ErrorTitle: "Out of range",
+            ErrorMessage: "Enter a value from 0 to 100."));
+
+    validationService.SetValidation(
+        validationPath,
+        "Input",
+        "D2:D20",
+        new ExcelDataValidationDefinition(
+            ExcelDataValidationType.Custom,
+            "LEN(D2)<=10"));
+
+    var validationRules = validationService.ListValidations(validationPath, "Input");
+    Require(validationRules.Count == 3, "Three separate data validation rules must be stored.");
+    var listRule = validationRules.Single(rule => rule.Range == "B2:B20");
+    Require(listRule.Type == "List", "List validation type must persist.");
+    Require(listRule.AllowBlank == false, "AllowBlank=false must persist.");
+    Require(listRule.ErrorTitle == "Invalid status", "Data validation error title must persist.");
+    Require(listRule.ErrorMessage == "Choose a listed status.", "Data validation error message must persist.");
+    Require(listRule.ErrorStyle == "Stop", "Data validation error style must persist.");
+    Require(listRule.ShowInputMessage, "Data validation input prompt visibility must persist.");
+    Require(listRule.InputTitle == "Status", "Data validation input prompt title must persist.");
+    Require(listRule.InputMessage == "Select the current processing status.",
+        "Data validation input prompt text must persist.");
+
+    var decimalRule = validationRules.Single(rule => rule.Range == "C2:C20");
+    Require(decimalRule.Type == "Decimal", "Decimal validation type must persist.");
+    Require(decimalRule.Operator == "Between", "Between operator must persist.");
+    Require(decimalRule.Formula1 == "0" && decimalRule.Formula2 == "100",
+        "Both numeric bounds must persist in SpreadsheetML.");
+
+    var customRule = validationRules.Single(rule => rule.Range == "D2:D20");
+    Require(customRule.Type == "Custom", "Custom formula validation must persist.");
+    Require(customRule.Formula1 == "LEN(D2)<=10", "Custom validation formula must persist without a leading equals sign.");
+
+    var validationBeforeRejectedOverlap = HashFile(validationPath);
+    ExpectExcelException(
+        () => validationService.SetValidation(
+            validationPath,
+            "Input",
+            "B10:B30",
+            new ExcelDataValidationDefinition(ExcelDataValidationType.List, "\"Y,N\"")),
+        "Overlapping validation ranges must be rejected.");
+    Require(
+        HashFile(validationPath).SequenceEqual(validationBeforeRejectedOverlap),
+        "Rejected overlapping validation must leave source bytes unchanged.");
+
+    ExpectExcelException(
+        () => validationService.SetValidation(
+            validationPath,
+            "Input",
+            "E2:E20",
+            new ExcelDataValidationDefinition(
+                ExcelDataValidationType.Decimal,
+                "1",
+                Operator: ExcelDataValidationOperator.Between)),
+        "Between validation requires Formula2.");
+    ExpectExcelException(
+        () => validationService.SetValidation(
+            validationPath,
+            "Input",
+            "F2:F20",
+            new ExcelDataValidationDefinition(ExcelDataValidationType.Custom, "")),
+        "Validation formula cannot be empty.");
+    ExpectExcelException(
+        () => validationService.SetValidation(
+            validationPath,
+            "Input",
+            "F2:F20",
+            new ExcelDataValidationDefinition(ExcelDataValidationType.Custom, "=")),
+        "Formula consisting only of an equals sign must be rejected after normalization.");
+    ExpectExcelException(
+        () => validationService.SetValidation(
+            validationPath,
+            "Input",
+            "F2:F20",
+            new ExcelDataValidationDefinition(
+                ExcelDataValidationType.List,
+                "\"A,B\"",
+                Formula2: "C2")),
+        "List validation must reject an unexpected Formula2.");
+    ExpectExcelException(
+        () => validationService.SetValidation(
+            validationPath,
+            "Input",
+            "G2:G200000",
+            new ExcelDataValidationDefinition(ExcelDataValidationType.List, "\"A,B\"")),
+        "Data validation ranges must respect the 100,000-cell operation limit.");
+    ExpectExcelException(
+        () => validationService.SetValidation(
+            validationPath,
+            "Input",
+            "H2:H20",
+            new ExcelDataValidationDefinition(
+                ExcelDataValidationType.List,
+                "\"A,B\"",
+                ErrorMessage: new string('X', 226))),
+        "Data validation error messages must respect Excel's 225-character limit.");
+
+    var removedValidations = validationService.RemoveValidation(validationPath, "Input", "B2:B20");
+    Require(removedValidations == 1, "Removing a validation range must report the removed rule count.");
+    Require(
+        validationService.ListValidations(validationPath, "Input").All(rule => rule.Range != "B2:B20"),
+        "Removed validation rule must not remain in the worksheet.");
+    Require(service.Validate(validationPath).Count == 0,
+        "Workbook containing list, decimal and custom data validations must pass OpenXmlValidator.");
+    Console.WriteLine("PASS: list/decimal/custom validation, prompts, overlap protection, limits and removal.");
+
+    var tablePath = Path.Combine(root, "native-tables.xlsx");
+    service.Create(tablePath, "Data");
+    service.SetText(tablePath, "Data", "A1", "Region");
+    service.SetText(tablePath, "Data", "B1", "Revenue");
+    service.SetText(tablePath, "Data", "C1", "Revenue");
+    service.SetText(tablePath, "Data", "A2", "North");
+    service.SetNumber(tablePath, "Data", "B2", 100);
+    service.SetNumber(tablePath, "Data", "C2", 150);
+    service.SetText(tablePath, "Data", "A3", "South");
+    service.SetNumber(tablePath, "Data", "B3", 200);
+    service.SetNumber(tablePath, "Data", "C3", 250);
+
+    var tableService = new ExcelTableService();
+    var createdTable = tableService.CreateTable(
+        tablePath,
+        "Data",
+        "RevenueTable",
+        "A1:C3",
+        "TableStyleMedium2");
+    Require(createdTable.ColumnCount == 3, "Native table must expose three table columns.");
+    Require(
+        createdTable.Columns.SequenceEqual(["Region", "Revenue", "Revenue_2"]),
+        "Duplicate table headers must be made unique deterministically.");
+    var listedTables = tableService.ListTables(tablePath);
+    Require(listedTables.Count == 1, "Workbook table inventory must list the new table.");
+    Require(listedTables[0].Name == "RevenueTable", "Native table name must round-trip.");
+    Require(listedTables[0].Range == "A1:C3", "Native table reference must round-trip.");
+    Require(listedTables[0].TableStyle == "TableStyleMedium2", "Built-in table style must round-trip.");
+
+    using (var document = SpreadsheetDocument.Open(tablePath, false))
+    {
+        var workbook = document.WorkbookPart!;
+        var sheet = workbook.Workbook!.Sheets!.Elements<Sheet>().Single();
+        var worksheetPart = (WorksheetPart)workbook.GetPartById(sheet.Id!);
+        var tablePart = worksheetPart.TableDefinitionParts.Single();
+        Require(tablePart.Table!.AutoFilter is not null, "Native table must include AutoFilter metadata.");
+        Require(tablePart.Table.TableColumns!.Elements<TableColumn>().Count() == 3,
+            "Native table must persist all three TableColumn definitions.");
+        var worksheetTableParts = worksheetPart.Worksheet!.Elements<TableParts>().FirstOrDefault();
+        Require(worksheetTableParts?.Elements<TablePart>().Count() == 1,
+            "Worksheet must own a table relationship via TableParts.");
+    }
+
+    ExpectExcelException(
+        () => tableService.CreateTable(tablePath, "Data", "RevenueTable", "E1:F3"),
+        "Duplicate table names must be rejected workbook-wide.");
+    ExpectExcelException(
+        () => tableService.CreateTable(tablePath, "Data", "SecondTable", "B2:C3"),
+        "Overlapping native table ranges must be rejected.");
+    ExpectExcelException(
+        () => tableService.CreateTable(tablePath, "Data", "Bad Table Name", "E1:F3"),
+        "Table names cannot contain spaces.");
+    ExpectExcelException(
+        () => tableService.CreateTable(tablePath, "Data", "InvalidStyleTable", "E1:F3", "TableStyleMedium99"),
+        "Unsupported built-in table style identifiers must be rejected.");
+
+    using (var document = SpreadsheetDocument.Open(tablePath, true))
+    {
+        var workbook = document.WorkbookPart!.Workbook!;
+        var definedNames = workbook.DefinedNames ?? workbook.AppendChild(new DefinedNames());
+        definedNames.Append(new DefinedName { Name = "ReservedTable", Text = "Data!$A$1" });
+        workbook.Save();
+    }
+    Require(service.Validate(tablePath).Count == 0,
+        "The workbook-scoped defined-name collision fixture must remain a valid XLSX package.");
+    var beforeDefinedNameConflict = HashFile(tablePath);
+    ExpectExcelException(
+        () => tableService.CreateTable(tablePath, "Data", "ReservedTable", "E1:F3"),
+        "Native table names must not collide with existing defined names.");
+    Require(
+        HashFile(tablePath).SequenceEqual(beforeDefinedNameConflict),
+        "Rejecting a table/defined-name collision must preserve the original workbook bytes.");
+
+    tableService.RemoveTable(tablePath, "Data", "RevenueTable");
+    Require(tableService.ListTables(tablePath).Count == 0, "Removed table must not remain in the table inventory.");
+    Require(service.Validate(tablePath).Count == 0, "Workbook after table removal must pass OpenXmlValidator.");
+    Console.WriteLine("PASS: native table creation, auto-filter relationship, unique headers, overlap and removal.");
+
+
 }
 finally
 {
