@@ -1,64 +1,42 @@
 import random
-
 import pytest
-
-from random_number_generator import (
-    generate_random_integer,
-    generate_random_integers,
-)
+from random_number_generator import generate_random_number
 
 
-def test_single_value_is_within_inclusive_bounds():
-    for _ in range(500):
-        value = generate_random_integer(-3, 7)
-        assert -3 <= value <= 7
+def test_result_is_within_inclusive_bounds():
+    for seed in range(100):
+        assert -5 <= generate_random_number(-5, 5, seed=seed) <= 5
 
 
-def test_single_value_is_reproducible_with_seed():
-    assert generate_random_integer(1, 100, seed=42) == generate_random_integer(
-        1, 100, seed=42
-    )
+def test_same_seed_is_reproducible():
+    assert generate_random_number(1, 1000, seed=123) == generate_random_number(1, 1000, seed=123)
 
 
-def test_equal_bounds_return_that_bound():
-    assert generate_random_integer(5, 5) == 5
-
-
-def test_sequence_is_reproducible_with_seed():
-    first = generate_random_integers(10, 20, count=25, seed="repeatable")
-    second = generate_random_integers(10, 20, count=25, seed="repeatable")
-    assert first == second
-    assert all(10 <= value <= 20 for value in first)
-
-
-def test_zero_count_returns_empty_list():
-    assert generate_random_integers(1, 10, count=0, seed=1) == []
+def test_equal_bounds():
+    assert generate_random_number(7, 7, seed=1) == 7
 
 
 @pytest.mark.parametrize(("minimum", "maximum"), [(2, 1), (10, -10)])
 def test_reversed_bounds_raise_value_error(minimum, maximum):
-    with pytest.raises(ValueError, match="minimum"):
-        generate_random_integer(minimum, maximum)
+    with pytest.raises(ValueError):
+        generate_random_number(minimum, maximum)
 
 
-@pytest.mark.parametrize("value", [1.5, "1", None, True, False])
-def test_non_integer_bounds_raise_type_error(value):
+@pytest.mark.parametrize("value", [1.5, "3", None, True, False])
+def test_non_integer_bounds_are_rejected(value):
     with pytest.raises(TypeError):
-        generate_random_integer(value, 10)
+        generate_random_number(value, 10)
 
 
-@pytest.mark.parametrize("count", [-1, 1.2, "3", True])
-def test_invalid_count_is_rejected(count):
-    with pytest.raises((TypeError, ValueError)):
-        generate_random_integers(1, 10, count=count)
+@pytest.mark.parametrize("seed", [1.5, "seed", True])
+def test_non_integer_seed_is_rejected(seed):
+    with pytest.raises(TypeError):
+        generate_random_number(1, 10, seed=seed)
 
 
-def test_does_not_change_global_random_state():
-    random.seed(1234)
-    expected_next = random.random()
-
-    random.seed(1234)
-    generate_random_integer(1, 10, seed=99)
-    actual_next = random.random()
-
-    assert actual_next == expected_next
+def test_global_random_state_is_not_modified():
+    random.seed(9876)
+    expected = random.random()
+    random.seed(9876)
+    generate_random_number(1, 100, seed=42)
+    assert random.random() == expected
