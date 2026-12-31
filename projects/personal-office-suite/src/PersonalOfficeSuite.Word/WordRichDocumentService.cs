@@ -125,6 +125,244 @@ public sealed class WordRichDocumentService
         }
     }
 
+    public void AppendParagraph(string documentPath, WordRichParagraph paragraph)
+    {
+        ArgumentNullException.ThrowIfNull(paragraph);
+        ValidateRichParagraph(paragraph);
+
+        MutateSafely(documentPath, "The rich paragraph could not be appended.", document =>
+        {
+            var mainPart = GetMainPart(document);
+            EnsureBuiltInStyles(mainPart);
+            var bulletId = paragraph.ListKind == WordListKind.Bullet
+                ? CreateNumberingDefinition(mainPart, WordListKind.Bullet)
+                : 0;
+            var numberedId = paragraph.ListKind == WordListKind.Numbered
+                ? CreateNumberingDefinition(mainPart, WordListKind.Numbered)
+                : 0;
+
+            var body = mainPart.Document!.Body!;
+            var sectionProperties = body.Elements<SectionProperties>().LastOrDefault();
+            var appended = CreateParagraph(mainPart, paragraph, bulletId, numberedId);
+            if (sectionProperties is null)
+            {
+                body.Append(appended);
+            }
+            else
+            {
+                body.InsertBefore(appended, sectionProperties);
+            }
+
+            mainPart.Document.Save();
+        });
+    }
+
+    public void AppendTable(string documentPath, WordTableDefinition table)
+    {
+        ArgumentNullException.ThrowIfNull(table);
+        ValidateRichTable(table);
+
+        MutateSafely(documentPath, "The table could not be appended.", document =>
+        {
+            var body = GetMainPart(document).Document!.Body!;
+            var sectionProperties = body.Elements<SectionProperties>().LastOrDefault();
+            var appended = CreateTable(table);
+            if (sectionProperties is null)
+            {
+                body.Append(appended);
+            }
+            else
+            {
+                body.InsertBefore(appended, sectionProperties);
+            }
+
+            GetMainPart(document).Document!.Save();
+        });
+    }
+
+    public void InsertPageBreak(string documentPath)
+    {
+        AppendParagraph(
+            documentPath,
+            new WordRichParagraph(
+                string.Empty,
+                StyleId: "Normal",
+                PageBreakBefore: true));
+    }
+
+    public void UpdatePageLayout(string documentPath, WordPageLayout layout)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        ValidatePageLayout(layout);
+
+        MutateSafely(documentPath, "The page layout could not be updated.", document =>
+        {
+            var body = GetMainPart(document).Document!.Body!;
+            var section = body.Elements<SectionProperties>().LastOrDefault();
+            if (section is null)
+            {
+                section = new SectionProperties();
+                body.Append(section);
+            }
+
+            var width = ToTwips(layout.WidthInches);
+            var height = ToTwips(layout.HeightInches);
+            var pageSize = section.GetFirstChild<PageSize>();
+            if (pageSize is null)
+            {
+                pageSize = new PageSize();
+                section.Append(pageSize);
+            }
+
+            pageSize.Width = (uint)(layout.Landscape ? Math.Max(width, height) : Math.Min(width, height));
+            pageSize.Height = (uint)(layout.Landscape ? Math.Min(width, height) : Math.Max(width, height));
+            pageSize.Orient = layout.Landscape
+                ? PageOrientationValues.Landscape
+                : PageOrientationValues.Portrait;
+
+            var pageMargin = section.GetFirstChild<PageMargin>();
+            if (pageMargin is null)
+            {
+                pageMargin = new PageMargin();
+                section.Append(pageMargin);
+            }
+
+            pageMargin.Top = ToTwips(layout.TopMarginInches);
+            pageMargin.Right = (uint)ToTwips(layout.RightMarginInches);
+            pageMargin.Bottom = ToTwips(layout.BottomMarginInches);
+            pageMargin.Left = (uint)ToTwips(layout.LeftMarginInches);
+            pageMargin.Header = 720U;
+            pageMargin.Footer = 720U;
+            pageMargin.Gutter = 0U;
+
+            GetMainPart(document).Document!.Save();
+        });
+    }
+
+    public void SetDefaultHeader(string documentPath, string? text)
+    {
+        if (text?.Length is > 20_000 || text?.Any(char.IsControl) == true)
+        {
+            throw new WordDocumentException("Header text is invalid or too long.");
+        }
+
+        MutateSafely(documentPath, "The default header could not be updated.", document =>
+        {
+            var mainPart = GetMainPart(document);
+            var body = mainPart.Document!.Body!;
+            var section = body.Elements<SectionProperties>().LastOrDefault();
+            if (section is null)
+            {
+                section = new SectionProperties();
+                body.Append(section);
+            }
+
+            var existing = section.Elements<HeaderReference>()
+                .Where(reference => reference.Type?.Value == HeaderFooterValues.Default)
+                .ToList();
+            foreach (var reference in existing)
+            {
+                var relationId = reference.Id?.Value;
+                reference.Remove();
+                if (relationId is not null
+                    && mainPart.Parts.Any(part => part.RelationshipId == relationId))
+                {
+                    mainPart.DeletePart(relationId);
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(text))
+            {
+                var part = mainPart.AddNewPart<HeaderPart>();
+                part.Header = new Header(new Paragraph(
+                    new ParagraphProperties(new Justification { Val = JustificationValues.Left }),
+                    new Run(new Text(text) { Space = SpaceProcessingModeValues.Preserve })));
+                part.Header.Save();
+
+                var reference = new HeaderReference
+                {
+                    Type = HeaderFooterValues.Default,
+                    Id = mainPart.GetIdOfPart(part)
+                };
+                var pageSize = section.GetFirstChild<PageSize>();
+                if (pageSize is null) section.Append(reference);
+                else section.InsertBefore(reference, pageSize);
+            }
+
+            mainPart.Document.Save();
+        });
+    }
+
+    public void SetDefaultFooter(
+        string documentPath,
+        string? text,
+        bool includePageNumber = false)
+    {
+        if (text?.Length is > 20_000 || text?.Any(char.IsControl) == true)
+        {
+            throw new WordDocumentException("Footer text is invalid or too long.");
+        }
+
+        MutateSafely(documentPath, "The default footer could not be updated.", document =>
+        {
+            var mainPart = GetMainPart(document);
+            var body = mainPart.Document!.Body!;
+            var section = body.Elements<SectionProperties>().LastOrDefault();
+            if (section is null)
+            {
+                section = new SectionProperties();
+                body.Append(section);
+            }
+
+            var existing = section.Elements<FooterReference>()
+                .Where(reference => reference.Type?.Value == HeaderFooterValues.Default)
+                .ToList();
+            foreach (var reference in existing)
+            {
+                var relationId = reference.Id?.Value;
+                reference.Remove();
+                if (relationId is not null
+                    && mainPart.Parts.Any(part => part.RelationshipId == relationId))
+                {
+                    mainPart.DeletePart(relationId);
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(text) || includePageNumber)
+            {
+                var part = mainPart.AddNewPart<FooterPart>();
+                var paragraph = new Paragraph(
+                    new ParagraphProperties(new Justification { Val = JustificationValues.Right }));
+                if (!string.IsNullOrWhiteSpace(text))
+                {
+                    paragraph.Append(new Run(new Text(text)
+                    {
+                        Space = SpaceProcessingModeValues.Preserve
+                    }));
+                }
+
+                if (includePageNumber)
+                {
+                    paragraph.Append(CreatePageNumberField());
+                }
+
+                part.Footer = new Footer(paragraph);
+                part.Footer.Save();
+
+                var reference = new FooterReference
+                {
+                    Type = HeaderFooterValues.Default,
+                    Id = mainPart.GetIdOfPart(part)
+                };
+                var pageSize = section.GetFirstChild<PageSize>();
+                if (pageSize is null) section.Append(reference);
+                else section.InsertBefore(reference, pageSize);
+            }
+
+            mainPart.Document.Save();
+        });
+    }
+
     public WordDocumentInspection Inspect(string documentPath)
     {
         var fullPath = NormalizeExistingDocx(documentPath);
@@ -1526,6 +1764,68 @@ public sealed class WordRichDocumentService
         }
 
         return normalized.ToUpperInvariant();
+    }
+
+    private static void ValidateRichParagraph(WordRichParagraph paragraph)
+    {
+        if (paragraph.Text is null || paragraph.Text.Length > WordDocumentService.MaximumParagraphCharacters
+            || paragraph.Text.Any(char.IsControl))
+        {
+            throw new WordDocumentException("Paragraph text is invalid or too long.");
+        }
+
+        if (paragraph.Runs is { Count: > MaximumRunsPerParagraph })
+        {
+            throw new WordDocumentException("A paragraph contains too many rich-text runs.");
+        }
+
+        if (paragraph.SpacingBeforePoints is < 0 or > 1000
+            || paragraph.SpacingAfterPoints is < 0 or > 1000)
+        {
+            throw new WordDocumentException("Paragraph spacing must be between 0 and 1,000 points.");
+        }
+
+        if (paragraph.OutlineLevel is < 0 or > 8)
+        {
+            throw new WordDocumentException("Outline level must be between 0 and 8.");
+        }
+
+        foreach (var run in paragraph.Runs ?? Array.Empty<WordRichRun>())
+        {
+            if (run.Text is null || run.Text.Length > WordDocumentService.MaximumParagraphCharacters
+                || run.Text.Any(char.IsControl))
+            {
+                throw new WordDocumentException("Rich-text run content is invalid or too long.");
+            }
+        }
+    }
+
+    private static void ValidateRichTable(WordTableDefinition table)
+    {
+        if (table.Rows is null || table.Rows.Count is < 1 or > MaximumTableRows)
+        {
+            throw new WordDocumentException($"A table must contain between 1 and {MaximumTableRows} rows.");
+        }
+
+        var columns = table.Rows[0].Cells.Count;
+        if (columns is < 1 or > MaximumTableColumns
+            || table.Rows.Any(row => row.Cells is null || row.Cells.Count != columns))
+        {
+            throw new WordDocumentException("Every table row must have the same column count between 1 and 64.");
+        }
+
+        if (table.Rows.Any(row => row.Cells.Any(cell =>
+            cell is null || cell.Length > 50_000 || cell.Any(char.IsControl))))
+        {
+            throw new WordDocumentException("Table cell text is invalid or too long.");
+        }
+
+        if (table.ColumnWidthsTwips is not null
+            && (table.ColumnWidthsTwips.Count != columns
+                || table.ColumnWidthsTwips.Any(width => width is < 100 or > 20_000)))
+        {
+            throw new WordDocumentException("Table widths must match the number of columns and be between 100 and 20,000 twips.");
+        }
     }
 
     private static void ValidateDefinition(WordRichDocumentDefinition definition)
