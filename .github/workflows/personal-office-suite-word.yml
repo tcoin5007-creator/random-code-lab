@@ -11,7 +11,14 @@ on:
       - "projects/personal-office-suite/tests/PersonalOfficeSuite.Word.Tests/**"
       - "projects/personal-office-suite/tests/PersonalOfficeSuite.ContractChecks/**"
       - "projects/personal-office-suite/scripts/word_visual_regression.py"
+      - "projects/personal-office-suite/README.md"
+      - "projects/personal-office-suite/.gitignore"
       - "projects/personal-office-suite/docs/product/word-engine-first-slice.md"
+      - "projects/personal-office-suite/docs/product/word-engine-cli.md"
+      - "projects/personal-office-suite/docs/architecture/word-docx-implementation.md"
+      - "projects/personal-office-suite/docs/decisions/ADR-0003-word-engine-format-library.md"
+      - "projects/personal-office-suite/docs/quality/word-test-matrix.md"
+      - "projects/personal-office-suite/docs/research/word-engine-research-record.md"
       - ".github/workflows/personal-office-suite-word.yml"
   pull_request:
     branches:
@@ -24,7 +31,14 @@ on:
       - "projects/personal-office-suite/tests/PersonalOfficeSuite.Word.Tests/**"
       - "projects/personal-office-suite/tests/PersonalOfficeSuite.ContractChecks/**"
       - "projects/personal-office-suite/scripts/word_visual_regression.py"
+      - "projects/personal-office-suite/README.md"
+      - "projects/personal-office-suite/.gitignore"
       - "projects/personal-office-suite/docs/product/word-engine-first-slice.md"
+      - "projects/personal-office-suite/docs/product/word-engine-cli.md"
+      - "projects/personal-office-suite/docs/architecture/word-docx-implementation.md"
+      - "projects/personal-office-suite/docs/decisions/ADR-0003-word-engine-format-library.md"
+      - "projects/personal-office-suite/docs/quality/word-test-matrix.md"
+      - "projects/personal-office-suite/docs/research/word-engine-research-record.md"
       - ".github/workflows/personal-office-suite-word.yml"
 
 permissions:
