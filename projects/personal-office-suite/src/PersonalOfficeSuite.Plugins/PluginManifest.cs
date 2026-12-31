@@ -213,9 +213,18 @@ internal static partial class PluginValidation
                 throw new PluginPackageException("Plugin requests an unsupported permission.");
             if (string.IsNullOrWhiteSpace(permission.Scope) || permission.Scope.Length > 256
                 || permission.Scope.Contains("..", StringComparison.Ordinal)
+                || permission.Scope.Contains('*')
+                || permission.Scope.Contains(':')
                 || permission.Scope.StartsWith("/", StringComparison.Ordinal)
-                || permission.Scope.Contains('\\'))
+                || permission.Scope.Contains('\\')
+                || permission.Scope.Any(char.IsControl))
                 throw new PluginPackageException("Plugin permission scope is invalid or too broad.");
+            if (permission.Name is "filesystem.read" or "filesystem.write")
+            {
+                // Filesystem access must be narrowed to a relative package-style path.
+                // Wildcards, dot segments and empty path segments are intentionally denied.
+                ValidatePackagePath(permission.Scope, allowManifestFiles: true);
+            }
             if (!permissionKeys.Add(permission.Name + "|" + permission.Scope))
                 throw new PluginPackageException("Plugin contains a duplicate permission request.");
             if (permission.Name == "network.connect")
