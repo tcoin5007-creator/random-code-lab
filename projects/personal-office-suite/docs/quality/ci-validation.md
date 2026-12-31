@@ -32,3 +32,10 @@ python projects/personal-office-suite/scripts/validate_project_docs.py --base-re
 ## Current limits
 
 This is a Phase 0 documentation and repository-isolation check. It is not a build pipeline for the six engines and does not claim application functionality, format fidelity, accessibility conformance, or security certification. Product-specific build, unit, integration, compatibility, UI, fuzz, and security jobs must be added with the first executable implementation.
+
+
+## Phase 1 shared-core checks
+
+The initial .NET shared-core slice adds a second workflow, `.github/workflows/personal-office-suite-dotnet.yml`, which pins the .NET 10 SDK and runs API/core restore, build, engine-registry contract checks, and an HTTP smoke test. The first recorded run completed successfully: [GitHub Actions run 53000468680](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53000468680).
+
+Passing this bootstrap suite verifies only the shared-core API scaffold and its discovery contracts. It does not verify any Office product engine or file-format compatibility.
