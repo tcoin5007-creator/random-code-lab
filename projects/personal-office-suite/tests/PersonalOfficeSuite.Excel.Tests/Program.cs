@@ -80,9 +80,9 @@ try
             && workbookCalculation.CircularReferences.Contains("C2"),
         "Circular references must be detected and reported.");
 
-    ExpectExcelException(
-        () => engine.Calculate("=NOT_A_SUPPORTED_FUNCTION(1)", _ => ExcelValue.Blank),
-        "Unknown formula functions must be rejected at the public parse boundary.");
+    Require(
+        engine.Calculate("=NOT_A_SUPPORTED_FUNCTION(1)", _ => ExcelValue.Blank).ErrorCode == "#NAME?",
+        "Unknown formula functions must return the explicit #NAME? error.");
 
     ExpectExcelException(() => service.SetFormula(path, "Data", "XFE1", "1+1"), "Columns beyond XFD must be rejected.");
     ExpectExcelException(() => service.SetText(path, "Data", "A0", "invalid"), "Row zero must be rejected.");
