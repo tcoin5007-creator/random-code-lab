@@ -244,3 +244,16 @@ The initial local-first storage adapter provides immutable content-addressed blo
 | SHR-013 | Content-addressed storage and metadata-based version history for local resource bytes | VERIFIED for the bounded local resource-store profile |
 
 Limits and semantics are specified in `docs/product/local-resource-store-first-slice.md`. This store is a local file-backed prototype. It is not yet the authoritative multi-user/server metadata database and does not itself provide identity, workspace authorization, encryption, backup or remote object storage.
+
+
+## Excel formula coercion conformance — bounded verified subset
+
+The Excel calculation kernel now preserves the origin of each formula argument (direct scalar, individual cell reference, or rectangular range) so aggregate functions can apply different coercion rules.
+
+| Feature ID | Implemented subset | Status | Evidence |
+|---|---|---|---|
+| XLS-003 | Formula parser/AST, bounded same-sheet dependency calculation, cycle detection and cached-result write-back | VERIFIED for the documented first calculation subset; incremental DAG and full calculation modes remain open | ExcelFormulaEngine and PR #11 tests |
+| XLS-004 | Argument-provenance-aware scalar/reference/range coercion for SUM, AVERAGE, MIN, MAX, COUNT, COUNTA and COUNTBLANK | VERIFIED for the controlled coercion fixture set | ExcelFormulaEngine and direct-vs-reference regression tests in PR #21 |
+| XLS-015 | Basic XLSX package create/read/write/recalculate/validate subset | VERIFIED for controlled Transitional XLSX fixtures only | ExcelWorkbookService and OpenXmlValidator tests |
+
+This does not mark the complete function catalogue, date/time serial system, workbook semantics, formula compatibility versions or Microsoft Excel calculation parity as complete.
