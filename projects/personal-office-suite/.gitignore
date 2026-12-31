@@ -1,0 +1,28 @@
+# .NET build and test output
+**/bin/
+**/obj/
+TestResults/
+*.trx
+
+# Generated local documents and visual-regression artifacts
+artifacts/
+*.docx
+*.docm
+*.pdf
+*.png
+
+# IDE and user-local state
+.vs/
+.idea/
+*.user
+*.suo
+.DS_Store
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+
+# Logs and temporary files
+*.log
+*.tmp
