@@ -1,6 +1,6 @@
 # Excel Native Tables — Bounded Capability
 
-**Status:** native SpreadsheetML table authoring, inventory and removal are implemented on the Excel development branch and require exact-head CI before promotion to verified.
+**Status:** VERIFIED for the bounded PR #22 package-level contract by exact-head CI and executable round-trip/negative tests. This does not establish complete Microsoft Excel table behavior.
 
 ## Supported operations
 - Create a native Excel Table (ListObject) on one existing worksheet using a single rectangular A1 range.
