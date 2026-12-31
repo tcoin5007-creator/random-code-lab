@@ -204,6 +204,7 @@ public sealed class WordDocumentService
                 false,
                 CreateOpenSettings());
 
+            _ = GetDocxMainBody(document);
             var validator = new OpenXmlValidator();
             return validator.Validate(document)
                 .Select(error => $"{error.Path}: {error.Description}")
