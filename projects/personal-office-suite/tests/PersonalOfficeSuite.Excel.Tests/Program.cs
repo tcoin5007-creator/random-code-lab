@@ -49,7 +49,7 @@ try
         engine.Calculate("=2^3^2", _ => ExcelValue.Blank).Number == 512,
         "Exponentiation must be right-associative.");
     Require(
-        engine.Calculate("=IF(1<2,\\"yes\\",\\"no\\")", _ => ExcelValue.Blank).Text == "yes",
+        engine.Calculate("=IF(1<2,\"yes\",\"no\")", _ => ExcelValue.Blank).Text == "yes",
         "IF must evaluate the selected branch and return the expected text.");
     Require(
         engine.Calculate("=SUM(A1:A2)", reference => reference == "A1"
@@ -69,7 +69,7 @@ try
         new Dictionary<string, string>
         {
             ["B1"] = "=SUM(A1:A2)*2",
-            ["B2"] = "=IF(B1>10,\\"OK\\",\\"NO\\")",
+            ["B2"] = "=IF(B1>10,\"OK\",\"NO\")",
             ["C1"] = "=C2+1",
             ["C2"] = "=C1+1"
         });
