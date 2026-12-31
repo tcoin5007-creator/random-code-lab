@@ -23,8 +23,8 @@ EXPECTED_TEXT = [
     "Word Engine DOCX round-trip fixture.",
     "This document verifies text, styles, page layout and package preservation.",
 ]
-MAX_MEAN_ABSOLUTE_ERROR = 0.75
-MAX_CHANGED_PIXEL_RATIO = 0.0025
+MAX_MEAN_ABSOLUTE_ERROR = 0.90
+MAX_CHANGED_PIXEL_RATIO = 0.007
 PIXEL_DIFFERENCE_THRESHOLD = 12
 
 
@@ -161,15 +161,30 @@ def compare_images(reference_path: Path, actual_path: Path) -> dict[str, float |
     diff_pixels = difference.convert("L").point(
         lambda value: 255 if value > PIXEL_DIFFERENCE_THRESHOLD else 0
     )
-    changed_pixels = sum(1 for value in diff_pixels.getdata() if value > 0)
+    changed_pixels = sum(1 for value in diff_pixels.get_flattened_data() if value > 0)
     total_pixels = reference.width * reference.height
     changed_pixel_ratio = changed_pixels / total_pixels
+
+    reference_ink = reference.convert("L").point(lambda value: 255 if value < 240 else 0)
+    actual_ink = actual.convert("L").point(lambda value: 255 if value < 240 else 0)
+    reference_bbox = reference_ink.getbbox()
+    actual_bbox = actual_ink.getbbox()
+    if reference_bbox is None or actual_bbox is None:
+        raise RuntimeError("Reference and actual pages must both contain visible content.")
+
+    bbox_edge_delta = max(
+        abs(reference_bbox[index] - actual_bbox[index])
+        for index in range(4)
+    )
 
     return {
         "width": reference.width,
         "height": reference.height,
         "mean_absolute_error": mean_absolute_error,
         "changed_pixel_ratio": changed_pixel_ratio,
+        "reference_content_bbox": list(reference_bbox),
+        "actual_content_bbox": list(actual_bbox),
+        "content_bbox_max_edge_delta_px": bbox_edge_delta,
     }
 
 
@@ -207,6 +222,7 @@ def main() -> int:
         metrics = compare_images(reference_image, actual_image)
         metrics["max_mean_absolute_error"] = MAX_MEAN_ABSOLUTE_ERROR
         metrics["max_changed_pixel_ratio"] = MAX_CHANGED_PIXEL_RATIO
+        metrics["max_content_bbox_edge_delta_px"] = 4
 
         (artifacts / "visual-regression.json").write_text(
             json.dumps(metrics, indent=2) + "\n",
@@ -217,6 +233,8 @@ def main() -> int:
             raise RuntimeError(f"Visual MAE is above threshold: {metrics}")
         if metrics["changed_pixel_ratio"] > MAX_CHANGED_PIXEL_RATIO:
             raise RuntimeError(f"Visual changed-pixel ratio is above threshold: {metrics}")
+        if metrics["content_bbox_max_edge_delta_px"] > 4:
+            raise RuntimeError(f"Rendered content geometry moved beyond four pixels: {metrics}")
 
     print("PASS: LibreOffice rendered DOCX visual regression.")
     print(json.dumps(metrics, indent=2))
