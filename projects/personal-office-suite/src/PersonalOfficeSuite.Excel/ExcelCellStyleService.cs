@@ -154,9 +154,11 @@ public sealed class ExcelCellStyleService
                 font?.GetFirstChild<FontSize>()?.Val?.Value.ToString(CultureInfo.InvariantCulture),
                 font?.Bold is not null,
                 font?.Italic is not null,
+                font?.GetFirstChild<Underline>() is not null,
                 font?.GetFirstChild<Color>()?.Rgb?.Value,
                 fill?.GetFirstChild<PatternFill>()?.ForegroundColor?.Rgb?.Value,
                 NormalizeToken(border?.GetFirstChild<LeftBorder>()?.Style?.InnerText),
+                border?.GetFirstChild<LeftBorder>()?.Color?.Rgb?.Value,
                 format.NumberFormatId?.Value ?? 0U,
                 NormalizeToken(format.Alignment?.Horizontal?.InnerText),
                 NormalizeToken(format.Alignment?.Vertical?.InnerText),
@@ -526,5 +528,6 @@ public sealed class ExcelCellStyleService
 
 public sealed record ExcelCellStyleSnapshot(
     string CellReference, uint StyleIndex, string? FontName, string? FontSize, bool Bold, bool Italic,
-    string? FontColorArgb, string? FillColorArgb, string? LeftBorderStyle, uint NumberFormatId,
-    string? HorizontalAlignment, string? VerticalAlignment, bool WrapText);
+    bool Underline, string? FontColorArgb, string? FillColorArgb, string? LeftBorderStyle,
+    string? BorderColorArgb, uint NumberFormatId, string? HorizontalAlignment,
+    string? VerticalAlignment, bool WrapText);
