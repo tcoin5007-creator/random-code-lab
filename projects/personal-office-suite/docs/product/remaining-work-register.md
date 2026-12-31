@@ -242,7 +242,7 @@ Each pass must identify reviewer, exact commit SHA, test run URL, result and ope
 | Excel XLSX package slice | PR #7 merged and tested | Base workbook/cell I/O; no full worksheet model or UI |
 | Excel calculation kernel | PR #11 merged; exact-head build, formula/package tests, .NET contract/API checks, repo validation and PR event checks succeeded | Bounded parser/function subset only; full Excel semantics and differential conformance remain open |
 | Delivery register | PR #13 open on the current-main base | Governance document only, not product implementation |
-| Plugin package verifier/store/CLI | PR #14 open; build, signature/security suite and full CLI keygen → pack → inspect → install → list → uninstall E2E passed on the code head; .NET API/contract and repository validation workflows passed | Installed packages remain disabled. Runtime/sandbox, capability broker, consent/enforcement, updates, rollback, remote repository and activation remain open |
+| Plugin package verifier/store/CLI | PR #15 merged; Plugin Package workflow (build, CLI help/usage, full keygen → pack → inspect → install → list → uninstall E2E, signed package security/lifecycle tests), .NET API/contract, repository validation and Word DOCX regression workflows all passed on exact PR head | Installed packages remain disabled. Runtime/sandbox, capability broker, consent/enforcement, updates, rollback, remote repository and activation remain open |
 | PowerPoint / Outlook / OneNote / Access | Registered as planned engines | No executable engine yet |
 
 Useful merged PRs:
@@ -251,7 +251,7 @@ Useful merged PRs:
 - [PR #10 — rich Word DOCX engine](https://github.com/tcoin5007-creator/random-code-lab/pull/10)
 - [PR #11 — bounded Excel formula calculation kernel](https://github.com/tcoin5007-creator/random-code-lab/pull/11)
 - [PR #13 — current delivery register](https://github.com/tcoin5007-creator/random-code-lab/pull/13)
-- [PR #14 — signed plugin package manager](https://github.com/tcoin5007-creator/random-code-lab/pull/14)
+- [PR #15 — signed plugin package manager](https://github.com/tcoin5007-creator/random-code-lab/pull/15)
 
 A feature is promoted only when its exact current PR head passes the relevant workflow set; successful historical source-branch CI is evidence, not a substitute for new-head verification.
 
@@ -263,3 +263,15 @@ A feature is promoted only when its exact current PR head passes the relevant wo
 - A registered engine is not a complete application.
 - A documented plugin architecture is not an installable/sandboxed plugin system.
 - A green workflow is not sufficient without reviewing its test coverage and artifacts.
+## 15. Plugin package manager verified implementation snapshot
+
+PR #15 merged the bounded v1 signed package workflow. The exact PR-head run passed these jobs:
+
+- Plugin Package verification: source library/tests build, admin CLI build, CLI help and usage error contract, full keygen/pack/inspect/install/list/uninstall CLI lifecycle, signed package security and lifecycle tests.
+- Shared .NET API and engine contract checks.
+- Repository documentation, feature catalog and changed-path isolation gate.
+- Word Engine DOCX, rich mutation, Open XML, preservation and PDF render regression workflow.
+
+Verified command lifecycle: create local RSA key pair and trust store; create a source folder containing manifest and payload; build/sign/verify `.posplug`; inspect; install as `InstalledDisabled`; list; uninstall. No payload execution occurs.
+
+Outstanding plugin delivery: sandbox runtime, capability broker, permission consent/enforcement, resource quotas, process/WASM isolation, IPC, lifecycle health checks, crash containment, kill switch, remote catalog/repository signatures, update/rollback and administrator UI. The package manager is install-ready for disabled storage, not execution-ready.
