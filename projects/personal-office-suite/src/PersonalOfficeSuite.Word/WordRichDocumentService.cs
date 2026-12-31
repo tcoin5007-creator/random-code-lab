@@ -1,6 +1,9 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using DocumentFormat.OpenXml;
+using A = DocumentFormat.OpenXml.Drawing;
+using DW = DocumentFormat.OpenXml.Drawing.Wordprocessing;
+using PIC = DocumentFormat.OpenXml.Drawing.Pictures;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
 
@@ -436,7 +439,15 @@ public sealed class WordRichDocumentService
                 .DefaultIfEmpty(0)
                 .Max() + 1).ToString(CultureInfo.InvariantCulture);
 
-            paragraph.InsertAt(new BookmarkStart { Id = id, Name = bookmarkName }, 0);
+            var bookmarkStart = new BookmarkStart { Id = id, Name = bookmarkName };
+            if (paragraph.ParagraphProperties is not null)
+            {
+                paragraph.InsertAfter(bookmarkStart, paragraph.ParagraphProperties);
+            }
+            else
+            {
+                paragraph.PrependChild(bookmarkStart);
+            }
             paragraph.Append(new BookmarkEnd { Id = id });
             mainPart.Document.Save();
         });
@@ -477,6 +488,132 @@ public sealed class WordRichDocumentService
             };
 
             paragraph.Append(hyperlink);
+            mainPart.Document.Save();
+        });
+    }
+
+    public void AddImageToFirstParagraph(
+        string documentPath,
+        string imagePath,
+        string altText,
+        double widthInches,
+        double heightInches)
+    {
+        if (string.IsNullOrWhiteSpace(altText) || altText.Length > 1000)
+        {
+            throw new WordDocumentException("Image alternative text is required and must be at most 1,000 characters.");
+        }
+
+        if (!double.IsFinite(widthInches) || !double.IsFinite(heightInches)
+            || widthInches is < 0.1 or > 10
+            || heightInches is < 0.1 or > 10)
+        {
+            throw new WordDocumentException("Image dimensions must be between 0.1 and 10 inches.");
+        }
+
+        var fullImagePath = Path.GetFullPath(imagePath);
+        var info = new FileInfo(fullImagePath);
+        if (!info.Exists || info.Length <= 0 || info.Length > MaximumImageBytes)
+        {
+            throw new WordDocumentException($"Image files must exist and be no larger than {MaximumImageBytes} bytes.");
+        }
+
+        var header = new byte[8];
+        using (var source = File.OpenRead(fullImagePath))
+        {
+            var read = source.Read(header, 0, header.Length);
+            if (read < 3)
+            {
+                throw new WordDocumentException("The image file is truncated or unsupported.");
+            }
+        }
+
+        ImagePartType imageType;
+        if (header.SequenceEqual(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }))
+        {
+            imageType = ImagePartType.Png;
+        }
+        else if (header[0] == 0xFF && header[1] == 0xD8 && header[2] == 0xFF)
+        {
+            imageType = ImagePartType.Jpeg;
+        }
+        else
+        {
+            throw new WordDocumentException("Only PNG and JPEG images are accepted. SVG and active formats are not supported.");
+        }
+
+        MutateSafely(documentPath, "The image could not be inserted.", document =>
+        {
+            var mainPart = GetMainPart(document);
+            var paragraph = mainPart.Document!.Body!.Descendants<Paragraph>().FirstOrDefault()
+                ?? throw new WordDocumentException("The document contains no paragraph for the image.");
+
+            var imagePart = mainPart.AddImagePart(imageType);
+            using (var imageStream = File.OpenRead(fullImagePath))
+            {
+                imagePart.FeedData(imageStream);
+            }
+
+            var relationshipId = mainPart.GetIdOfPart(imagePart);
+            var cx = checked((long)Math.Round(widthInches * 914400, MidpointRounding.AwayFromZero));
+            var cy = checked((long)Math.Round(heightInches * 914400, MidpointRounding.AwayFromZero));
+            var drawingId = (uint)(mainPart.Document.Descendants<DW.DocProperties>()
+                .Select(item => (uint?)item.Id?.Value)
+                .DefaultIfEmpty(0U)
+                .Max() + 1U);
+
+            var picture = new PIC.Picture(
+                new PIC.NonVisualPictureProperties(
+                    new PIC.NonVisualDrawingProperties
+                    {
+                        Id = 0U,
+                        Name = Path.GetFileName(fullImagePath),
+                        Description = altText
+                    },
+                    new PIC.NonVisualPictureDrawingProperties()),
+                new PIC.BlipFill(
+                    new A.Blip { Embed = relationshipId },
+                    new A.Stretch(new A.FillRectangle())),
+                new PIC.ShapeProperties(
+                    new A.Transform2D(
+                        new A.Offset { X = 0L, Y = 0L },
+                        new A.Extents { Cx = cx, Cy = cy }),
+                    new A.PresetGeometry(new A.AdjustValueList())
+                    {
+                        Preset = A.ShapeTypeValues.Rectangle
+                    }));
+
+            var drawing = new Drawing(
+                new DW.Inline(
+                    new DW.Extent { Cx = cx, Cy = cy },
+                    new DW.EffectExtent
+                    {
+                        LeftEdge = 0L,
+                        TopEdge = 0L,
+                        RightEdge = 0L,
+                        BottomEdge = 0L
+                    },
+                    new DW.DocProperties
+                    {
+                        Id = drawingId,
+                        Name = Path.GetFileName(fullImagePath),
+                        Description = altText
+                    },
+                    new DW.NonVisualGraphicFrameDrawingProperties(
+                        new A.GraphicFrameLocks { NoChangeAspect = true }),
+                    new A.Graphic(
+                        new A.GraphicData(picture)
+                        {
+                            Uri = "http://schemas.openxmlformats.org/drawingml/2006/picture"
+                        }))
+                {
+                    DistanceFromTop = 0U,
+                    DistanceFromBottom = 0U,
+                    DistanceFromLeft = 0U,
+                    DistanceFromRight = 0U
+                });
+
+            paragraph.Append(new Run(drawing));
             mainPart.Document.Save();
         });
     }
