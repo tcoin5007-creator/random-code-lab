@@ -235,6 +235,25 @@ public sealed class LocalResourceStore
         }
     }
 
+    public async Task<StoredResourceMetadata> GetMetadataAsync(
+        string workspaceId,
+        string resourceId,
+        CancellationToken cancellationToken = default)
+    {
+        ValidateIdentifier(workspaceId, nameof(workspaceId));
+        ValidateIdentifier(resourceId, nameof(resourceId));
+
+        var metadataPath = Path.Combine(GetResourceDirectory(workspaceId, resourceId), MetadataFileName);
+        if (!File.Exists(metadataPath))
+        {
+            throw new ResourceNotFoundException(workspaceId, resourceId);
+        }
+
+        EnsureNoReparsePointInPath(metadataPath);
+        return await ReadMetadataAsync(metadataPath, workspaceId, resourceId, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
     public async Task<IReadOnlyList<StoredResourceVersion>> GetVersionsAsync(
         string workspaceId,
         string resourceId,
