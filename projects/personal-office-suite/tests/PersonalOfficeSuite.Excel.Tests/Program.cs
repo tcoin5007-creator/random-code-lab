@@ -457,6 +457,68 @@ try
         "Workbook containing list, decimal and custom data validations must pass OpenXmlValidator.");
     Console.WriteLine("PASS: list/decimal/custom validation, prompts, overlap protection, limits and removal.");
 
+    var tablePath = Path.Combine(root, "native-tables.xlsx");
+    service.Create(tablePath, "Data");
+    service.SetText(tablePath, "Data", "A1", "Region");
+    service.SetText(tablePath, "Data", "B1", "Revenue");
+    service.SetText(tablePath, "Data", "C1", "Revenue");
+    service.SetText(tablePath, "Data", "A2", "North");
+    service.SetNumber(tablePath, "Data", "B2", 100);
+    service.SetNumber(tablePath, "Data", "C2", 150);
+    service.SetText(tablePath, "Data", "A3", "South");
+    service.SetNumber(tablePath, "Data", "B3", 200);
+    service.SetNumber(tablePath, "Data", "C3", 250);
+
+    var tableService = new ExcelTableService();
+    var createdTable = tableService.CreateTable(
+        tablePath,
+        "Data",
+        "RevenueTable",
+        "A1:C3",
+        "TableStyleMedium2");
+    Require(createdTable.ColumnCount == 3, "Native table must expose three table columns.");
+    Require(
+        createdTable.Columns.SequenceEqual(["Region", "Revenue", "Revenue_2"]),
+        "Duplicate table headers must be made unique deterministically.");
+    var listedTables = tableService.ListTables(tablePath);
+    Require(listedTables.Count == 1, "Workbook table inventory must list the new table.");
+    Require(listedTables[0].Name == "RevenueTable", "Native table name must round-trip.");
+    Require(listedTables[0].Range == "A1:C3", "Native table reference must round-trip.");
+    Require(listedTables[0].TableStyle == "TableStyleMedium2", "Built-in table style must round-trip.");
+
+    using (var document = SpreadsheetDocument.Open(tablePath, false))
+    {
+        var workbook = document.WorkbookPart!;
+        var sheet = workbook.Workbook!.Sheets!.Elements<Sheet>().Single();
+        var worksheetPart = (WorksheetPart)workbook.GetPartById(sheet.Id!);
+        var tablePart = worksheetPart.TableDefinitionParts.Single();
+        Require(tablePart.Table!.AutoFilter is not null, "Native table must include AutoFilter metadata.");
+        Require(tablePart.Table.TableColumns!.Elements<TableColumn>().Count() == 3,
+            "Native table must persist all three TableColumn definitions.");
+        Require(worksheetPart.Worksheet!.TableParts!.Elements<TablePart>().Count() == 1,
+            "Worksheet must own a table relationship via TableParts.");
+    }
+
+    ExpectExcelException(
+        () => tableService.CreateTable(tablePath, "Data", "RevenueTable", "E1:F3"),
+        "Duplicate table names must be rejected workbook-wide.");
+    ExpectExcelException(
+        () => tableService.CreateTable(tablePath, "Data", "SecondTable", "B2:C3"),
+        "Overlapping native table ranges must be rejected.");
+    ExpectExcelException(
+        () => tableService.CreateTable(tablePath, "Data", "Bad Table Name", "E1:F3"),
+        "Table names cannot contain spaces.");
+    ExpectExcelException(
+        () => tableService.CreateTable(tablePath, "Data", "InvalidStyleTable", "E1:F3", "TableStyleMedium99"),
+        "Unsupported built-in table style identifiers must be rejected.");
+
+    var beforeTableRemoval = HashFile(tablePath);
+    tableService.RemoveTable(tablePath, "Data", "RevenueTable");
+    Require(tableService.ListTables(tablePath).Count == 0, "Removed table must not remain in the table inventory.");
+    Require(service.Validate(tablePath).Count == 0, "Workbook after table removal must pass OpenXmlValidator.");
+    Console.WriteLine("PASS: native table creation, auto-filter relationship, unique headers, overlap and removal.");
+
+
 }
 finally
 {
