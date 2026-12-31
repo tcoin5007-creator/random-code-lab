@@ -106,6 +106,139 @@ public sealed class ExcelWorkbookService
         });
     }
 
+    public ExcelRecalculationSummary RecalculateWorksheet(string path, string worksheetName)
+    {
+        var fullPath = NormalizeExisting(path);
+        ValidateWorksheetName(worksheetName);
+        var temporary = TemporaryPath(fullPath);
+        try
+        {
+            File.Copy(fullPath, temporary);
+            ExcelCalculationResult calculation;
+            int formulaCount;
+
+            using (var document = SpreadsheetDocument.Open(temporary, true))
+            {
+                var workbookPart = document.WorkbookPart
+                    ?? throw new ExcelWorkbookException("Workbook part is missing.");
+                var sheet = workbookPart.Workbook.Sheets?.Elements<Sheet>()
+                    .SingleOrDefault(item => string.Equals(item.Name?.Value, worksheetName, StringComparison.Ordinal))
+                    ?? throw new ExcelWorkbookException("Worksheet was not found.");
+                var worksheetPart = (WorksheetPart)workbookPart.GetPartById(sheet.Id!);
+                var worksheet = worksheetPart.Worksheet
+                    ?? throw new ExcelWorkbookException("Worksheet XML is missing.");
+                var cells = worksheet.GetFirstChild<SheetData>()?.Elements<Row>()
+                    .SelectMany(row => row.Elements<Cell>()).ToArray() ?? [];
+
+                var literals = new Dictionary<string, ExcelValue>(StringComparer.OrdinalIgnoreCase);
+                var formulas = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var cell in cells)
+                {
+                    var reference = cell.CellReference?.Value;
+                    if (string.IsNullOrWhiteSpace(reference)) continue;
+
+                    if (cell.CellFormula is not null)
+                    {
+                        formulas[reference] = cell.CellFormula.Text ?? string.Empty;
+                    }
+                    else
+                    {
+                        literals[reference] = ReadCellValue(cell, workbookPart);
+                    }
+                }
+
+                formulaCount = formulas.Count;
+                var engine = new ExcelFormulaEngine();
+                calculation = engine.CalculateWorkbook(literals, formulas);
+
+                foreach (var pair in formulas)
+                {
+                    var cell = cells.SingleOrDefault(item =>
+                        string.Equals(item.CellReference?.Value, pair.Key, StringComparison.OrdinalIgnoreCase));
+                    if (cell is null) continue;
+
+                    var calculated = calculation.Values.TryGetValue(pair.Key, out var value)
+                        ? value
+                        : ExcelValue.Error("#VALUE!");
+                    cell.InlineString = null;
+                    cell.CellValue = calculated.Kind switch
+                    {
+                        ExcelValueKind.Number => new CellValue(calculated.Number.ToString("G17", CultureInfo.InvariantCulture)),
+                        ExcelValueKind.Text => new CellValue(calculated.Text ?? string.Empty),
+                        ExcelValueKind.Boolean => new CellValue(calculated.Boolean ? "1" : "0"),
+                        ExcelValueKind.Error => new CellValue(calculated.ErrorCode),
+                        _ => null
+                    };
+                    cell.DataType = calculated.Kind switch
+                    {
+                        ExcelValueKind.Text => CellValues.String,
+                        ExcelValueKind.Boolean => CellValues.Boolean,
+                        ExcelValueKind.Error => CellValues.Error,
+                        _ => null
+                    };
+                }
+
+                worksheet.Save();
+            }
+
+            var validationErrors = Validate(temporary);
+            if (validationErrors.Count > 0)
+            {
+                throw new ExcelWorkbookException(
+                    "Recalculated workbook failed Open XML validation: "
+                    + string.Join(" | ", validationErrors.Take(10)));
+            }
+
+            File.Move(temporary, fullPath, true);
+            var errorCount = calculation.Values.Values.Count(value => value.IsError);
+            return new ExcelRecalculationSummary(
+                formulaCount,
+                errorCount,
+                calculation.CircularReferences,
+                calculation.EvaluationOrder);
+        }
+        catch (ExcelWorkbookException) { throw; }
+        catch (ExcelFormulaException ex)
+        {
+            throw new ExcelWorkbookException("Formula parsing or calculation failed; the original workbook was not replaced.", ex);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OpenXmlPackageException or InvalidOperationException)
+        {
+            throw new ExcelWorkbookException("Worksheet recalculation failed; the original workbook was not replaced.", ex);
+        }
+        finally { TryDelete(temporary); }
+    }
+
+    private static ExcelValue ReadCellValue(Cell cell, WorkbookPart workbookPart)
+    {
+        var raw = cell.CellValue?.Text;
+        return cell.DataType?.Value switch
+        {
+            CellValues.InlineString => ExcelValue.FromText(cell.InlineString?.InnerText ?? string.Empty),
+            CellValues.SharedString => ReadSharedString(raw, workbookPart),
+            CellValues.String => ExcelValue.FromText(raw ?? string.Empty),
+            CellValues.Boolean => ExcelValue.FromBoolean(raw is "1" or "true" or "TRUE"),
+            CellValues.Error => ExcelValue.Error(raw ?? "#VALUE!"),
+            _ => double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
+                && double.IsFinite(number)
+                    ? ExcelValue.FromNumber(number)
+                    : ExcelValue.Blank
+        };
+    }
+
+    private static ExcelValue ReadSharedString(string? raw, WorkbookPart workbookPart)
+    {
+        if (!int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out var index)
+            || index < 0)
+            return ExcelValue.Error("#VALUE!");
+
+        var sharedStrings = workbookPart.SharedStringTablePart?.SharedStringTable?
+            .Elements<SharedStringItem>().ToArray() ?? [];
+        return index < sharedStrings.Length
+            ? ExcelValue.FromText(sharedStrings[index].InnerText)
+            : ExcelValue.Error("#REF!");
+    }
+
     public IReadOnlyList<ExcelCellSnapshot> ReadCells(string path, string worksheetName)
     {
         var fullPath = NormalizeExisting(path);
@@ -262,7 +395,7 @@ public sealed class ExcelWorkbookService
     }
 }
 
-public sealed record ExcelCellSnapshot(string Reference, string Type, string? Formula, string? Value);
+public sealed record ExcelCellSnapshot(string Reference, string Type, string? Formula, string? Value);\n\npublic sealed record ExcelRecalculationSummary(\n    int FormulaCount,\n    int ErrorCount,\n    IReadOnlyList<string> CircularReferences,\n    IReadOnlyList<string> EvaluationOrder);
 
 public sealed class ExcelWorkbookException : Exception
 {
