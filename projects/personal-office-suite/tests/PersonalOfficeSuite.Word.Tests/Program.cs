@@ -79,6 +79,7 @@ try
 
     File.Copy(samplePath, testPath);
     byte[] preservedPayload = Encoding.UTF8.GetBytes("<custom-data id=\"keep\">preserve</custom-data>");
+    string originalCustomRelationshipId;
 
     using (var document = WordprocessingDocument.Open(testPath, true))
     {
@@ -86,6 +87,7 @@ try
             ?? throw new InvalidOperationException("MainDocumentPart was not created.");
 
         var customPart = mainPart.AddNewPart<CustomXmlPart>("application/xml");
+        originalCustomRelationshipId = mainPart.GetIdOfPart(customPart);
         using var payloadStream = new MemoryStream(preservedPayload);
         customPart.FeedData(payloadStream);
     }
@@ -106,6 +108,9 @@ try
             ?? throw new InvalidOperationException("MainDocumentPart disappeared after editing.");
         var customPart = mainPart.CustomXmlParts.SingleOrDefault()
             ?? throw new InvalidOperationException("The unrelated custom XML package part was not preserved.");
+        Require(
+            mainPart.GetIdOfPart(customPart) == originalCustomRelationshipId,
+            "The unrelated custom XML relationship ID changed during the edit.");
 
         using var customStream = customPart.GetStream(FileMode.Open, FileAccess.Read);
         using var memory = new MemoryStream();
