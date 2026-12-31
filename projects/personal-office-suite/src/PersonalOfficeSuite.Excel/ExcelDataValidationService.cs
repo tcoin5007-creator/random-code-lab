@@ -76,9 +76,19 @@ public sealed class ExcelDataValidationService
                     InsertInWorksheetOrder(worksheet, validations);
                 }
 
-                foreach (var existing in validations.Elements<DataValidation>().Where(item =>
+                var existingValidations = validations.Elements<DataValidation>().ToArray();
+                foreach (var existing in existingValidations.Where(item =>
                     string.Equals(item.SequenceOfReferences?.InnerText, normalizedRange, StringComparison.OrdinalIgnoreCase)).ToArray())
                     existing.Remove();
+
+                foreach (var existing in validations.Elements<DataValidation>())
+                {
+                    var existingRanges = (existing.SequenceOfReferences?.InnerText ?? string.Empty)
+                        .Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                    if (existingRanges.Any(existingRange => RangesOverlap(existingRange, normalizedRange)))
+                        throw new ExcelWorkbookException(
+                            "The target range overlaps an existing data validation. Remove or replace that rule explicitly first.");
+                }
 
                 var validation = new DataValidation
                 {
@@ -207,6 +217,15 @@ public sealed class ExcelDataValidationService
         {
             throw new ExcelWorkbookException("Whole, decimal, date, time and text-length validations require an operator.");
         }
+        else if (definition.Operator is ExcelDataValidationOperator.Between or ExcelDataValidationOperator.NotBetween)
+        {
+            if (string.IsNullOrWhiteSpace(definition.Formula2))
+                throw new ExcelWorkbookException("Between and NotBetween validations require Formula2.");
+        }
+        else if (definition.Formula2 is not null)
+        {
+            throw new ExcelWorkbookException("Formula2 is accepted only for Between and NotBetween operators.");
+        }
         if (definition.ErrorTitle?.Length > 32 || definition.InputTitle?.Length > 32
             || definition.ErrorMessage?.Length > 225 || definition.InputMessage?.Length > 255
             || definition.ErrorTitle?.Any(char.IsControl) == true || definition.InputTitle?.Any(char.IsControl) == true
@@ -262,9 +281,15 @@ public sealed class ExcelDataValidationService
         if (parts.Length is < 1 or > 2) throw new ExcelWorkbookException("Only one rectangular A1 range is supported.");
         var first = ParseReference(parts[0]);
         var last = parts.Length == 1 ? first : ParseReference(parts[1]);
-        var count = (long)(Math.Abs(last.Row - first.Row) + 1) * (Math.Abs(last.Column - first.Column) + 1);
+        var minRow = Math.Min(first.Row, last.Row);
+        var maxRow = Math.Max(first.Row, last.Row);
+        var minColumn = Math.Min(first.Column, last.Column);
+        var maxColumn = Math.Max(first.Column, last.Column);
+        var count = (long)(maxRow - minRow + 1) * (maxColumn - minColumn + 1);
         if (count > MaximumValidatedCells) throw new ExcelWorkbookException("A data validation may target at most 100,000 cells.");
-        return parts.Length == 1 ? first.Reference : first.Reference + ":" + last.Reference;
+        var firstReference = FormatReference(minColumn, minRow);
+        var lastReference = FormatReference(maxColumn, maxRow);
+        return firstReference == lastReference ? firstReference : firstReference + ":" + lastReference;
     }
 
     private static (int Column, int Row, string Reference) ParseReference(string reference)
@@ -279,6 +304,20 @@ public sealed class ExcelDataValidationService
             || row is < 1 or > 1_048_576)
             throw new ExcelWorkbookException("Data validation reference is outside the Excel grid.");
         return (column, row, FormatReference(column, row));
+    }
+
+    private static bool RangesOverlap(string left, string right)
+    {
+        var leftParts = left.Split(':');
+        var rightParts = right.Split(':');
+        var leftStart = ParseReference(leftParts[0]);
+        var leftEnd = ParseReference(leftParts.Length == 1 ? leftParts[0] : leftParts[1]);
+        var rightStart = ParseReference(rightParts[0]);
+        var rightEnd = ParseReference(rightParts.Length == 1 ? rightParts[0] : rightParts[1]);
+        return Math.Max(leftStart.Row, leftEnd.Row) >= Math.Min(rightStart.Row, rightEnd.Row)
+            && Math.Max(rightStart.Row, rightEnd.Row) >= Math.Min(leftStart.Row, leftEnd.Row)
+            && Math.Max(leftStart.Column, leftEnd.Column) >= Math.Min(rightStart.Column, rightEnd.Column)
+            && Math.Max(rightStart.Column, rightEnd.Column) >= Math.Min(leftStart.Column, leftEnd.Column);
     }
 
     private static string FormatReference(int column, int row)
