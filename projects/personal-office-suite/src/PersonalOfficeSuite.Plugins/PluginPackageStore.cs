@@ -23,6 +23,7 @@ public sealed class PluginPackageStore
         this.rootPath = Path.GetFullPath(rootPath);
         this.verifier = verifier ?? throw new ArgumentNullException(nameof(verifier));
         Directory.CreateDirectory(this.rootPath);
+        EnsureNotReparsePoint(this.rootPath, "Plugin store root");
     }
 
     public async Task<PluginPackageInspection> InspectAsync(
@@ -62,12 +63,14 @@ public sealed class PluginPackageStore
 
             var pluginRoot = GetContainedPath(rootPath, inspection.Manifest.PluginId);
             Directory.CreateDirectory(pluginRoot);
+            EnsureNotReparsePoint(pluginRoot, "Plugin ID directory");
             var finalPath = GetContainedPath(pluginRoot, inspection.Manifest.Version);
             if (Directory.Exists(finalPath) || File.Exists(finalPath))
                 throw new PluginPackageException("This plugin version is already installed.");
 
             stagingPath = GetContainedPath(rootPath, ".staging-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(stagingPath);
+            EnsureNotReparsePoint(stagingPath, "Plugin staging directory");
 
             using (var archive = ZipFile.OpenRead(snapshotPath))
             {
@@ -78,13 +81,13 @@ public sealed class PluginPackageStore
                     if (entry.FullName.EndsWith("/", StringComparison.Ordinal))
                     {
                         var directoryPath = GetContainedPath(stagingPath, entry.FullName);
-                        Directory.CreateDirectory(directoryPath);
+                        CreateDirectoryTreeWithoutLinks(stagingPath, directoryPath);
                         continue;
                     }
 
                     PluginValidation.ValidatePackagePath(entry.FullName, allowManifestFiles: true);
                     var destinationPath = GetContainedPath(stagingPath, entry.FullName);
-                    Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
+                    CreateDirectoryTreeWithoutLinks(stagingPath, Path.GetDirectoryName(destinationPath)!);
                     await ExtractEntryAsync(entry, destinationPath, cancellationToken).ConfigureAwait(false);
                 }
             }
@@ -160,6 +163,8 @@ public sealed class PluginPackageStore
             var installedPath = GetContainedPath(pluginRoot, version);
             if (!Directory.Exists(installedPath))
                 throw new PluginPackageException("The requested plugin version is not installed.");
+            EnsureNotReparsePoint(pluginRoot, "Plugin ID directory");
+            EnsureNotReparsePoint(installedPath, "Installed plugin version directory");
 
             // Only the isolated package directory is deleted. Plugin-owned documents, host data,
             // secrets, scheduled tasks or external subscriptions are outside this store and are
@@ -304,6 +309,42 @@ public sealed class PluginPackageStore
         }
 
         return result;
+    }
+
+    private static void CreateDirectoryTreeWithoutLinks(string allowedRoot, string targetDirectory)
+    {
+        var root = Path.GetFullPath(allowedRoot);
+        var target = Path.GetFullPath(targetDirectory);
+        var prefix = root.EndsWith(Path.DirectorySeparatorChar)
+            ? root
+            : root + Path.DirectorySeparatorChar;
+        var comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        if (!string.Equals(root, target, comparison) && !target.StartsWith(prefix, comparison))
+            throw new PluginPackageException("Plugin extraction directory escaped the staging root.");
+
+        Directory.CreateDirectory(root);
+        EnsureNotReparsePoint(root, "Plugin staging root");
+        var relative = Path.GetRelativePath(root, target);
+        if (relative == ".") return;
+
+        var current = root;
+        foreach (var segment in relative.Split(
+            [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
+            StringSplitOptions.RemoveEmptyEntries))
+        {
+            current = Path.Combine(current, segment);
+            Directory.CreateDirectory(current);
+            EnsureNotReparsePoint(current, "Plugin extraction directory");
+        }
+    }
+
+    private static void EnsureNotReparsePoint(string path, string description)
+    {
+        var attributes = File.GetAttributes(path);
+        if ((attributes & FileAttributes.ReparsePoint) != 0)
+            throw new PluginPackageException($"{description} must not be a symbolic link or reparse point.");
     }
 
     private static string GetContainedPath(string parent, string relative)
