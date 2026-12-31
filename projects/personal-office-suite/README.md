@@ -77,11 +77,17 @@ projects/personal-office-suite/
 │   ├── quality/
 │   └── research/
 ├── apps/
+├── src/
+│   ├── PersonalOfficeSuite.Core/
+│   ├── PersonalOfficeSuite.Api/
+│   └── PersonalOfficeSuite.Word/
 ├── packages/
 ├── services/
 ├── plugins/
 ├── infrastructure/
 ├── tests/
+│   ├── PersonalOfficeSuite.ContractChecks/
+│   └── PersonalOfficeSuite.Word.Tests/
 └── scripts/
 ```
 
