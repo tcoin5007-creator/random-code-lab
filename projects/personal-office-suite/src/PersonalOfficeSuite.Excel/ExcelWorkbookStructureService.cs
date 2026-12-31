@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Spreadsheet;
@@ -195,7 +196,7 @@ public sealed class ExcelWorkbookStructureService
             workbookPart.DeletePart(targetPart);
 
             UpdateActiveTab(workbookXml, sheets.Length, targetIndex);
-            workbookPart.Workbook.Save();
+            workbookXml.Save();
         });
     }
 
@@ -323,7 +324,8 @@ public sealed class ExcelWorkbookStructureService
         bool includeTargetSheet)
     {
         var quotedReference = "'" + worksheetName.Replace("'", "''", StringComparison.Ordinal) + "'!";
-        var unquotedReference = worksheetName + "!";
+        var escapedName = Regex.Escape(worksheetName);
+        var unquotedPattern = $@"(?<![A-Za-z0-9_.]){escapedName}!";
         foreach (var worksheetPart in workbookPart.WorksheetParts)
         {
             if (!includeTargetSheet && ReferenceEquals(worksheetPart, targetPart))
@@ -333,7 +335,7 @@ public sealed class ExcelWorkbookStructureService
             {
                 var formulaText = formula.Text ?? string.Empty;
                 if (formulaText.Contains(quotedReference, StringComparison.OrdinalIgnoreCase)
-                    || formulaText.Contains(unquotedReference, StringComparison.OrdinalIgnoreCase))
+                    || Regex.IsMatch(formulaText, unquotedPattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
                     throw new ExcelWorkbookException(
                         $"Worksheet deletion is blocked because another formula refers to '{worksheetName}'.");
             }
@@ -343,7 +345,7 @@ public sealed class ExcelWorkbookStructureService
         {
             var formulaText = definedName.Text ?? string.Empty;
             if (formulaText.Contains(quotedReference, StringComparison.OrdinalIgnoreCase)
-                || formulaText.Contains(unquotedReference, StringComparison.OrdinalIgnoreCase))
+                || Regex.IsMatch(formulaText, unquotedPattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
                 throw new ExcelWorkbookException(
                     $"Worksheet deletion is blocked because a defined name refers to '{worksheetName}'.");
         }
