@@ -251,6 +251,7 @@ public sealed class ExcelWorkbookStructureService
     private void Mutate(string workbookPath, Action<SpreadsheetDocument> mutation)
     {
         var originalPath = NormalizeExisting(workbookPath);
+        ValidateExistingPackage(originalPath);
         var temporaryPath = TemporaryPath(originalPath);
         try
         {
@@ -296,6 +297,15 @@ public sealed class ExcelWorkbookStructureService
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
+    }
+
+    private void ValidateExistingPackage(string path)
+    {
+        var errors = workbookService.Validate(path);
+        if (errors.Count > 0)
+            throw new ExcelWorkbookException(
+                "Source workbook failed package validation before mutation: "
+                + string.Join(" | ", errors.Take(10)));
     }
 
     private static WorkbookPart GetWorkbookPart(SpreadsheetDocument document) =>
