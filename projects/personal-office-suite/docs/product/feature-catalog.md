@@ -178,8 +178,8 @@ The first Excel code slice implements only the following bounded package operati
 
 | Feature ID | Implemented subset | Status | Evidence |
 |---|---|---|---|
-| XLS-001 | Create a workbook with one named worksheet | IMPLEMENTED pending CI | ExcelWorkbookService create contract |
-| XLS-002 | Write/read inline text, numeric, boolean cells and store formula text | IMPLEMENTED pending CI | XLSX round-trip contract checks |
-| XLS-015 | Create/open/validate basic XLSX package | IMPLEMENTED pending CI | OpenXmlValidator and round-trip tests |
+| XLS-001 | Create a workbook with one named worksheet | VERIFIED for the bounded XLSX package slice | ExcelWorkbookService create contract |
+| XLS-002 | Write/read inline text, numeric, boolean cells and store formula text | VERIFIED for the bounded XLSX package slice | XLSX round-trip contract checks |
+| XLS-015 | Create/open/validate basic XLSX package | VERIFIED for the bounded XLSX package slice | OpenXmlValidator and round-trip tests |
 
 Not implemented by this slice: formula parsing/evaluation/recalculation, dependency graphs, function library, shared strings, rich cell styles, number formats, tables, filters, conditional formatting, named ranges, charts, pivots, data connections, protection, macros, external links, ODS/CSV import-export, print layout, workbook UI, collaboration and arbitrary-workbook fidelity. Formula text is stored but no cached result is calculated. Existing workbooks with unsupported package features are not covered by a blanket preservation guarantee.
