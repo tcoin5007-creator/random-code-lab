@@ -91,14 +91,13 @@ public sealed class ExcelTableService
                     || string.Equals(table.DisplayName?.Value, tableName, StringComparison.OrdinalIgnoreCase)))
                     throw new ExcelWorkbookException($"Table name '{tableName}' is already in use in this workbook.");
 
-                foreach (var table in allTables)
+                foreach (var existingPart in existingWorksheetTables)
                 {
-                    if (table!.Reference?.Value is { } existingReference
-                        && RangesOverlap(existingReference, normalizedRange)
-                        && table.Parent?.Parent is TableParts parts
-                        && parts.Parent is Worksheet owner
-                        && ReferenceEquals(owner, worksheet))
-                        throw new ExcelWorkbookException("The new table range overlaps an existing table.");
+                    var existingTable = existingPart.Table
+                        ?? throw new ExcelWorkbookException("Existing worksheet table has no definition XML.");
+                    if (existingTable.Reference?.Value is { } existingReference
+                        && RangesOverlap(existingReference, normalizedRange))
+                        throw new ExcelWorkbookException("The new table range overlaps an existing table on this worksheet.");
                 }
 
                 if (worksheet.MergeCells?.Elements<MergeCell>().Any(merge =>
@@ -395,20 +394,13 @@ public sealed class ExcelTableService
         return cell;
     }
 
-    private static void InsertTablePartsInWorksheetOrder(Worksheet worksheet, TableParts tableParts)
-    {
-        var following = worksheet.ChildElements.FirstOrDefault(child =>
-            child is ExtensionList);
-        if (following is null) worksheet.Append(tableParts);
-        else worksheet.InsertBefore(tableParts, following);
-    }
-
     private static void ValidateTableName(string tableName)
     {
         if (string.IsNullOrWhiteSpace(tableName)
             || tableName.Length > 255
             || !Regex.IsMatch(tableName, "^[A-Za-z_][A-Za-z0-9_.]{0,254}$", RegexOptions.CultureInvariant)
             || CellNameRegex().IsMatch(tableName)
+            || Regex.IsMatch(tableName, "^[Rr][1-9][0-9]*[Cc][1-9][0-9]*$", RegexOptions.CultureInvariant)
             || string.Equals(tableName, "R", StringComparison.OrdinalIgnoreCase)
             || string.Equals(tableName, "C", StringComparison.OrdinalIgnoreCase))
             throw new ExcelWorkbookException("Table name must be a valid Excel identifier (letters/underscore first, no spaces or A1/R1C1 references).");
@@ -416,9 +408,19 @@ public sealed class ExcelTableService
 
     private static void ValidateTableStyleName(string style)
     {
-        if (string.IsNullOrWhiteSpace(style) || style.Length > 64
-            || !Regex.IsMatch(style, "^TableStyle(Light|Medium|Dark)([1-9]|[1-2][0-9]|[3-9][0-9])$", RegexOptions.CultureInvariant))
+        var match = Regex.Match(style ?? string.Empty, "^TableStyle(Light|Medium|Dark)([0-9]{1,2})$", RegexOptions.CultureInvariant);
+        if (!match.Success)
             throw new ExcelWorkbookException("Table style must be a built-in TableStyleLight/Medium/Dark identifier.");
+        var number = int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture);
+        var maximum = match.Groups[1].Value switch
+        {
+            "Light" => 21,
+            "Medium" => 28,
+            "Dark" => 11,
+            _ => 0
+        };
+        if (number < 1 || number > maximum)
+            throw new ExcelWorkbookException("Built-in table style number is outside the supported range.");
     }
 
     private static void InsertTablePartsInWorksheetOrder(Worksheet worksheet, TableParts tableParts)
