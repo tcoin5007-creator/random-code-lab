@@ -231,3 +231,15 @@ The bounded local plugin package lifecycle is implemented and verified on its cu
 | Activation/runtime | No payload execution; all packages remain disabled | NOT IMPLEMENTED — intentionally blocked pending sandbox and permission broker |
 
 Feature mapping: SHR-010 (extensibility), SHR-012 (security and audit), SHR-013 (data portability) and SHR-011 (automation integration points). These are partial implementation records, not full group completion.
+
+## Excel Engine implementation snapshot — worksheet structure and cell styles slice
+
+This branch adds the following bounded capabilities. They remain pending exact-head CI until their worksheet and style test matrix passes.
+
+| Feature ID | Implemented subset | Status | Evidence boundary |
+|---|---|---|---|
+| XLS-001 | Add, rename, reorder, list, hide, very-hide and delete worksheets with relationship validation and active-tab maintenance | IMPLEMENTED pending exact-head CI | ExcelWorkbookStructureService tests |
+| XLS-002 | Apply and inspect reusable font/fill/border/alignment/custom-number-format cell styles on single cells and bounded A1 ranges | IMPLEMENTED pending exact-head CI | ExcelCellStyleService tests |
+| XLS-006 | Font, solid fill, uniform border, alignment, wrap text and custom number formats with style-table deduplication | IMPLEMENTED pending exact-head CI | Style round-trip and OpenXmlValidator tests |
+
+Not implemented by this slice: themes, differential formatting, conditional formatting, data bars, icon sets, color scales, row/column style inheritance, table styles, full built-in number format parity, workbook editor UI or complete workbook package preservation.
