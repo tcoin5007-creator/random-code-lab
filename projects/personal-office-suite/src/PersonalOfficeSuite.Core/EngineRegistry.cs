@@ -10,7 +10,7 @@ public static class EngineRegistry
     private static readonly IReadOnlyList<EngineDescriptor> Engines =
         Array.AsReadOnly<EngineDescriptor>(
         [
-            new("word", "Word Engine", "planned", "0.1", "Document authoring and layout."),
+            new("word", "Word Engine", "partial", "0.1", "Initial DOCX create/read/append slice; full engine remains in progress."),
             new("excel", "Excel Engine", "planned", "0.1", "Workbooks, calculation and data analysis."),
             new("powerpoint", "PowerPoint Engine", "planned", "0.1", "Slide authoring and presentation."),
             new("outlook", "Outlook Engine", "planned", "0.1", "Email, calendar, contacts and tasks."),
