@@ -209,7 +209,7 @@ This implementation provides local package inspection and secure staging/install
 
 | Feature ID | Implemented subset | Status | Evidence boundary |
 |---|---|---|---|
-| SHR-010 | Strict v1 manifest, runtime/capability/permission vocabulary, signed package inspection, trust-store key lookup, local install/list/uninstall and disabled-by-default state | IMPLEMENTED pending exact-head CI | PersonalOfficeSuite.Plugins package tests |
-| SHR-012 | RSA-PSS-SHA256 verification, canonical SHA-256 digest, archive path/duplicate/symlink/size/ratio limits, atomic staging and package tamper rejection | IMPLEMENTED pending exact-head CI | Adversarial archive and signature tests |
+| SHR-010 | Strict v1 manifest, runtime/capability/permission vocabulary, signed package inspection, trust-store key lookup, local install/list/uninstall and disabled-by-default state | VERIFIED for signed local package v1 | Plugin verifier, store, CLI and full lifecycle CI |
+| SHR-012 | RSA-PSS-SHA256 verification, canonical SHA-256 digest, archive path/duplicate/symlink/size/ratio limits, atomic staging and package tamper rejection | VERIFIED for bounded threat cases | Tamper, untrusted signer, unsafe path, dependency, permission, cancellation and CLI E2E tests |
 
 Still missing: runtime activation, process/WASM sandbox, permission broker and enforcement, consent UI, health checks, resource quotas, IPC schema, scheduler integration, remote catalog, signed repository metadata, key revocation/rotation UX, updates/rollback UI and admin interface. Installed packages remain disabled.
