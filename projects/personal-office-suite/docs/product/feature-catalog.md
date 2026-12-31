@@ -170,3 +170,16 @@ The following rows describe the exact subset delivered by the first Word Engine 
 | WRD-015 | DOCX package create/open/append/read; legacy DOC, DOCM, RTF and ODT are not supported by this first API | VERIFIED for the tested DOCX path only | Package validator and round-trip tests |
 
 All other capabilities within these groups remain unassessed, researched, specified, deferred, or unsupported only where their own evidence says so. In particular, these statuses do not establish Word version parity, Microsoft Word rendering parity, or arbitrary-document fidelity.
+
+
+## Excel Engine implementation snapshot — first XLSX package slice
+
+The first Excel code slice implements only the following bounded package operations. It is not a spreadsheet calculation engine and must not be described as Excel parity.
+
+| Feature ID | Implemented subset | Status | Evidence |
+|---|---|---|---|
+| XLS-001 | Create a workbook with one named worksheet | IMPLEMENTED pending CI | ExcelWorkbookService create contract |
+| XLS-002 | Write/read inline text, numeric, boolean cells and store formula text | IMPLEMENTED pending CI | XLSX round-trip contract checks |
+| XLS-015 | Create/open/validate basic XLSX package | IMPLEMENTED pending CI | OpenXmlValidator and round-trip tests |
+
+Not implemented by this slice: formula parsing/evaluation/recalculation, dependency graphs, function library, shared strings, rich cell styles, number formats, tables, filters, conditional formatting, named ranges, charts, pivots, data connections, protection, macros, external links, ODS/CSV import-export, print layout, workbook UI, collaboration and arbitrary-workbook fidelity. Formula text is stored but no cached result is calculated. Existing workbooks with unsupported package features are not covered by a blanket preservation guarantee.
