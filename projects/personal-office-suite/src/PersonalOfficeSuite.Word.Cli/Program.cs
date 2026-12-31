@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using PersonalOfficeSuite.Word;
+using PersonalOfficeSuite.Word.Cli;
 
 return await WordCli.RunAsync(args);
 
@@ -13,7 +15,8 @@ internal static class WordCli
         WriteIndented = true,
         PropertyNameCaseInsensitive = true,
         MaxDepth = 32,
-        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) }
     };
 
     public static async Task<int> RunAsync(string[] args)
@@ -25,6 +28,7 @@ internal static class WordCli
         }
 
         var service = new WordDocumentService();
+        var richService = new WordRichDocumentService();
 
         try
         {
@@ -32,10 +36,16 @@ internal static class WordCli
             {
                 case "create":
                     return await CreateAsync(service, args);
+                case "rich-create":
+                    return await RichCreateAsync(richService, args);
                 case "read":
                     return Read(service, args);
+                case "inspect":
+                    return Inspect(richService, args);
                 case "append":
                     return Append(service, args);
+                case "apply":
+                    return await ApplyAsync(richService, args);
                 case "validate":
                     return Validate(service, args);
                 default:
@@ -51,7 +61,7 @@ internal static class WordCli
         }
         catch (JsonException exception)
         {
-            Console.Error.WriteLine($"Invalid document definition JSON: {exception.Message}");
+            Console.Error.WriteLine($"Invalid operation JSON: {exception.Message}");
             return 4;
         }
         catch (IOException exception)
@@ -95,26 +105,24 @@ internal static class WordCli
             return 2;
         }
 
-        var definitionPath = Path.GetFullPath(args[1]);
-        var definitionFile = new FileInfo(definitionPath);
-        if (!definitionFile.Exists)
+        var definition = await ReadJsonFileAsync<WordDocumentDefinition>(args[1]);
+        service.Create(Path.GetFullPath(args[2]), definition, overwrite: args.Length == 4);
+        Console.WriteLine($"Created DOCX: {Path.GetFullPath(args[2])}");
+        return 0;
+    }
+
+    private static async Task<int> RichCreateAsync(WordRichDocumentService service, string[] args)
+    {
+        if (args.Length is < 3 or > 4 || (args.Length == 4 && args[3] != "--overwrite"))
         {
-            throw new FileNotFoundException("The document definition JSON file does not exist.", definitionPath);
+            Console.Error.WriteLine("Invalid rich-create arguments.");
+            PrintHelp();
+            return 2;
         }
 
-        if (definitionFile.Length <= 0 || definitionFile.Length > MaximumDefinitionFileBytes)
-        {
-            throw new WordDocumentException(
-                $"The JSON definition must be between 1 byte and {MaximumDefinitionFileBytes} bytes.");
-        }
-
-        var outputPath = Path.GetFullPath(args[2]);
-        var json = await File.ReadAllTextAsync(definitionPath);
-        var definition = JsonSerializer.Deserialize<WordDocumentDefinition>(json, JsonOptions)
-            ?? throw new JsonException("The document definition cannot be null.");
-
-        service.Create(outputPath, definition, overwrite: args.Length == 4);
-        Console.WriteLine($"Created DOCX: {outputPath}");
+        var definition = await ReadJsonFileAsync<WordRichDocumentDefinition>(args[1]);
+        service.Create(Path.GetFullPath(args[2]), definition, overwrite: args.Length == 4);
+        Console.WriteLine($"Created rich DOCX: {Path.GetFullPath(args[2])}");
         return 0;
     }
 
@@ -129,6 +137,20 @@ internal static class WordCli
 
         var paragraphs = service.ReadParagraphs(Path.GetFullPath(args[1]));
         Console.WriteLine(JsonSerializer.Serialize(paragraphs, JsonOptions));
+        return 0;
+    }
+
+    private static int Inspect(WordRichDocumentService service, string[] args)
+    {
+        if (args.Length != 2)
+        {
+            Console.Error.WriteLine("Invalid inspect arguments.");
+            PrintHelp();
+            return 2;
+        }
+
+        var inspection = service.Inspect(Path.GetFullPath(args[1]));
+        Console.WriteLine(JsonSerializer.Serialize(inspection, JsonOptions));
         return 0;
     }
 
@@ -160,6 +182,152 @@ internal static class WordCli
         return 0;
     }
 
+    private static async Task<int> ApplyAsync(WordRichDocumentService service, string[] args)
+    {
+        if (args.Length != 3)
+        {
+            Console.Error.WriteLine("Invalid apply arguments.");
+            PrintHelp();
+            return 2;
+        }
+
+        var documentPath = Path.GetFullPath(args[1]);
+        var request = await ReadJsonFileAsync<WordCliOperation>(args[2]);
+
+        switch (request.Operation.Trim().ToLowerInvariant())
+        {
+            case "append-paragraph":
+                service.AppendParagraph(
+                    documentPath,
+                    request.Paragraph ?? throw new JsonException("paragraph is required."));
+                Console.WriteLine("Appended rich paragraph.");
+                break;
+
+            case "append-table":
+                service.AppendTable(
+                    documentPath,
+                    request.Table ?? throw new JsonException("table is required."));
+                Console.WriteLine("Appended table.");
+                break;
+
+            case "page-break":
+                service.InsertPageBreak(documentPath);
+                Console.WriteLine("Inserted page break.");
+                break;
+
+            case "page-layout":
+                service.UpdatePageLayout(
+                    documentPath,
+                    request.PageLayout ?? throw new JsonException("pageLayout is required."));
+                Console.WriteLine("Updated page layout.");
+                break;
+
+            case "set-header":
+                service.SetDefaultHeader(documentPath, request.HeaderText);
+                Console.WriteLine("Updated default header.");
+                break;
+
+            case "set-footer":
+                service.SetDefaultFooter(documentPath, request.FooterText, request.IncludePageNumber);
+                Console.WriteLine("Updated default footer.");
+                break;
+
+            case "comment":
+                service.AddCommentToFirstParagraph(
+                    documentPath,
+                    request.Author ?? throw new JsonException("author is required."),
+                    request.Initials ?? string.Empty,
+                    request.Text ?? throw new JsonException("text is required."));
+                Console.WriteLine("Added comment.");
+                break;
+
+            case "footnote":
+                service.AddFootnoteToFirstParagraph(
+                    documentPath,
+                    request.Text ?? throw new JsonException("text is required."));
+                Console.WriteLine("Added footnote.");
+                break;
+
+            case "endnote":
+                service.AddEndnoteToFirstParagraph(
+                    documentPath,
+                    request.Text ?? throw new JsonException("text is required."));
+                Console.WriteLine("Added endnote.");
+                break;
+
+            case "replace":
+                var replaced = service.ReplaceText(
+                    documentPath,
+                    request.Find ?? throw new JsonException("find is required."),
+                    request.Replacement ?? throw new JsonException("replacement is required."));
+                Console.WriteLine($"Replaced {replaced} occurrence(s).");
+                break;
+
+            case "tracked-insert":
+                service.AddTrackedInsertionToFirstParagraph(
+                    documentPath,
+                    request.Text ?? throw new JsonException("text is required."),
+                    request.Author ?? "Personal Office Suite",
+                    request.Timestamp);
+                Console.WriteLine("Added tracked insertion.");
+                break;
+
+            case "tracked-replace":
+                var tracked = service.ReplaceFirstTextWithTrackedChanges(
+                    documentPath,
+                    request.Find ?? throw new JsonException("find is required."),
+                    request.Replacement ?? throw new JsonException("replacement is required."),
+                    request.Author ?? "Personal Office Suite",
+                    request.Timestamp);
+                if (!tracked)
+                {
+                    Console.WriteLine("No matching text was found.");
+                    return 8;
+                }
+                Console.WriteLine("Added tracked replacement.");
+                break;
+
+            case "accept-changes":
+                Console.WriteLine($"Accepted {service.AcceptAllTrackedChanges(documentPath)} tracked change(s).");
+                break;
+
+            case "reject-changes":
+                Console.WriteLine($"Rejected {service.RejectAllTrackedChanges(documentPath)} tracked change(s).");
+                break;
+
+            case "bookmark":
+                service.AddBookmarkToFirstParagraph(
+                    documentPath,
+                    request.BookmarkName ?? throw new JsonException("bookmarkName is required."));
+                Console.WriteLine("Added bookmark.");
+                break;
+
+            case "hyperlink":
+                service.AddExternalHyperlinkToFirstParagraph(
+                    documentPath,
+                    request.Text ?? throw new JsonException("text is required."),
+                    request.Url ?? throw new JsonException("url is required."));
+                Console.WriteLine("Added external hyperlink.");
+                break;
+
+            case "image":
+                service.AddImageToFirstParagraph(
+                    documentPath,
+                    request.ImagePath ?? throw new JsonException("imagePath is required."),
+                    request.AltText ?? throw new JsonException("altText is required."),
+                    request.WidthInches ?? throw new JsonException("widthInches is required."),
+                    request.HeightInches ?? throw new JsonException("heightInches is required."));
+                Console.WriteLine("Added inline image.");
+                break;
+
+            default:
+                Console.Error.WriteLine($"Unsupported operation: {request.Operation}");
+                return 2;
+        }
+
+        return 0;
+    }
+
     private static int Validate(WordDocumentService service, string[] args)
     {
         if (args.Length != 2)
@@ -180,31 +348,56 @@ internal static class WordCli
         return 7;
     }
 
+    private static async Task<T> ReadJsonFileAsync<T>(string path)
+    {
+        var fullPath = Path.GetFullPath(path);
+        var file = new FileInfo(fullPath);
+        if (!file.Exists)
+        {
+            throw new FileNotFoundException("The JSON input file does not exist.", fullPath);
+        }
+
+        if (file.Length <= 0 || file.Length > MaximumDefinitionFileBytes)
+        {
+            throw new WordDocumentException(
+                $"The JSON input must be between 1 byte and {MaximumDefinitionFileBytes} bytes.");
+        }
+
+        var json = await File.ReadAllTextAsync(fullPath);
+        return JsonSerializer.Deserialize<T>(json, JsonOptions)
+            ?? throw new JsonException("The JSON input cannot be null.");
+    }
+
     private static void PrintHelp()
     {
         Console.WriteLine(
             """
             Personal Office Suite — Word Engine DOCX CLI
 
-            Usage:
+            Core commands:
               pos-word create <definition.json> <output.docx> [--overwrite]
+              pos-word rich-create <rich-definition.json> <output.docx> [--overwrite]
               pos-word read <document.docx>
+              pos-word inspect <document.docx>
               pos-word append <document.docx> <text> [--bold] [--italic]
               pos-word validate <document.docx>
-              pos-word help
 
-            Definition JSON:
-              {
-                "title": "Example document",
-                "paragraphs": [
-                  { "text": "First paragraph" },
-                  { "text": "Important paragraph", "bold": true }
-                ]
-              }
+            Rich mutation:
+              pos-word apply <document.docx> <operation.json>
 
-            Scope:
-              DOCX only. Legacy DOC, macro-enabled DOCM and other formats are not
-              accepted by this first capability. Imported macros are never executed.
+            Supported JSON operation names:
+              append-paragraph, append-table, page-break, page-layout,
+              set-header, set-footer, comment, footnote, endnote, replace,
+              tracked-insert, tracked-replace, accept-changes, reject-changes,
+              bookmark, hyperlink, image
+
+            The operation JSON accepts only documented fields for the selected
+            operation. Image paths are local file paths; PNG and JPEG are accepted.
+            Macro-enabled DOCM and legacy DOC files are not accepted. Imported
+            macros and external hyperlinks are never executed or fetched.
+
+            Sensitive document text should be placed in JSON files with restrictive
+            permissions rather than command-line arguments on multi-user systems.
             """);
     }
 }

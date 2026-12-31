@@ -183,3 +183,23 @@ The first Excel code slice implements only the following bounded package operati
 | XLS-015 | Create/open/validate basic XLSX package | VERIFIED for the bounded XLSX package slice | OpenXmlValidator and round-trip tests |
 
 Not implemented by this slice: formula parsing/evaluation/recalculation, dependency graphs, function library, shared strings, rich cell styles, number formats, tables, filters, conditional formatting, named ranges, charts, pivots, data connections, protection, macros, external links, ODS/CSV import-export, print layout, workbook UI, collaboration and arbitrary-workbook fidelity. Formula text is stored but no cached result is calculated. Existing workbooks with unsupported package features are not covered by a blanket preservation guarantee.
+
+## Word Engine implementation snapshot — rich DOCX slice
+
+The following subsets are verified only for controlled fixtures on the branch's exact CI head. They do not complete their parent capability groups.
+
+| Feature ID | Verified subset | Status | Evidence boundary |
+|---|---|---|---|
+| WRD-001 | Rich DOCX create, inspect, append paragraph/table, page break, safe temporary-copy save and reopen | VERIFIED for controlled DOCX fixtures | Rich Word test executable; CLI basic workflows |
+| WRD-002 | Runs, style IDs, paragraph alignment/spacing/outline, bold/italic/underline/strike, font/color/highlight, sub/superscript and links | VERIFIED for controlled fixture | Open XML validation and rendered fixture |
+| WRD-003 | Page size, orientation, margins, page-break-before and update-page-layout | VERIFIED for controlled fixture | Reopen assertions and LibreOffice render smoke |
+| WRD-004 | Default header/footer and PAGE field, plus replacement of default header/footer | VERIFIED for controlled fixture | Relationship inspection, OpenXmlValidator and PDF output |
+| WRD-005 | Single-level bullet/number list definitions and outline level | VERIFIED for controlled fixture | Open XML structure and render smoke |
+| WRD-006 | Bounded fixed-width table authoring and append table with first-row header formatting | VERIFIED for controlled fixture | Round-trip inspection and OpenXmlValidator |
+| WRD-007 | Inline PNG/JPEG insertion with required alt text and size bound | VERIFIED for controlled fixture | Package image-part inspection |
+| WRD-008 | TOC field insertion, bookmarks and one footnote/endnote fixture | VERIFIED for controlled fixture | Package inspection; TOC pagination/build is external |
+| WRD-009 | Comment and tested tracked insert/delete accept/reject operations | VERIFIED for controlled fixture | Revision/comment counts and content assertions |
+| WRD-010 | PAGE field and TOC field insertion, not full field recalculation | PARTIAL | Field codes verified; field result update belongs to office host |
+| WRD-015 | DOCX-only create/open/append/validate rich package path | VERIFIED for controlled DOCX fixtures only | OpenXmlValidator and LibreOffice render smoke |
+
+Unsupported features remain open, including all advanced capabilities not listed in these rows. Do not promote a parent group to complete based on a tested subfeature.
