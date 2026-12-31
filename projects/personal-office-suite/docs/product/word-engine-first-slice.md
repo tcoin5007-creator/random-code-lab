@@ -78,3 +78,17 @@ var errors = word.ValidatePackage("example.docx");
 ## Status transition
 
 Only the controlled create/read/append/save slice may be marked `IMPLEMENTED` after the tests pass. It must not mark all of WRD-001, WRD-002, WRD-003, or WRD-015 as complete. The broader feature groups remain partially implemented or unassessed as appropriate.
+
+## Package and version profile
+
+- Target runtime: .NET 10.
+- Open XML package adapter: `DocumentFormat.OpenXml` 3.5.1.
+- Primary output type: Transitional DOCX package created by the SDK.
+- Visual profile: LibreOffice Writer in the Ubuntu 26.04 CI job, rendered to PDF and rasterized at 110 DPI.
+- Compatibility target for this initial release: valid DOCX package with the explicitly tested text, run formatting, section geometry, paragraph append and custom XML preservation cases.
+
+The engine uses Open XML parts rather than text-wide XML string replacement. The SDK's package/part model is required because DOCX content is distributed across parts connected by relationships. See ADR-0003 and the Microsoft Open XML package documentation for the design basis.
+
+## Versioning policy
+
+A public API change to `WordDocumentDefinition`, `WordParagraph`, `WordDocumentService`, file-size limits, or save semantics must be reflected in the engine contract version and test matrix. A package update requires a full package-preservation and visual regression run; do not update the SDK version solely to silence a warning.
