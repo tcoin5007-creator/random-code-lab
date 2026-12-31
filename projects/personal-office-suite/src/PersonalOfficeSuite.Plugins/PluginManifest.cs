@@ -70,6 +70,8 @@ public sealed class FilePluginTrustStore : IPluginTrustStore
         var fullPath = Path.GetFullPath(trustStorePath);
         if (!File.Exists(fullPath))
             throw new PluginPackageException("The configured plugin trust store does not exist.");
+        if (new FileInfo(fullPath).Length is <= 0 or > 1024 * 1024)
+            throw new PluginPackageException("Plugin trust store must be between 1 byte and 1 MiB.");
 
         try
         {
@@ -151,8 +153,20 @@ internal static partial class PluginValidation
     public static bool IsPluginId(string value) =>
         !string.IsNullOrWhiteSpace(value) && PluginIdRegex.IsMatch(value);
 
-    public static bool IsVersion(string value) =>
-        !string.IsNullOrWhiteSpace(value) && VersionRegex.IsMatch(value);
+    public static bool IsVersion(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value) || !VersionRegex.IsMatch(value))
+            return false;
+
+        var core = value.Split('-', '+')[0];
+        return core.Split('.').All(part =>
+            int.TryParse(part, System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out _));
+    }
+
+    public static bool IsStableVersion(string value) =>
+        IsVersion(value) && !value.Contains('-', StringComparison.Ordinal)
+            && !value.Contains('+', StringComparison.Ordinal);
 
     public static bool IsKeyId(string value) =>
         !string.IsNullOrWhiteSpace(value) && KeyIdRegex.IsMatch(value);
@@ -169,10 +183,10 @@ internal static partial class PluginValidation
         if (string.IsNullOrWhiteSpace(manifest.Publisher) || manifest.Publisher.Length > 128)
             throw new PluginPackageException("Plugin publisher is required and must be at most 128 characters.");
         if (!IsVersion(manifest.Version)
-            || !IsVersion(manifest.MinimumHostApiVersion)
-            || !IsVersion(manifest.MaximumHostApiVersion)
-            || !IsVersion(hostApiVersion))
-            throw new PluginPackageException("Plugin and host API versions must use semantic major.minor.patch versions.");
+            || !IsStableVersion(manifest.MinimumHostApiVersion)
+            || !IsStableVersion(manifest.MaximumHostApiVersion)
+            || !IsStableVersion(hostApiVersion))
+            throw new PluginPackageException("Plugin version must be semantic major.minor.patch; host API bounds must be stable semantic versions.");
         if (!VersionAtLeast(manifest.MaximumHostApiVersion, manifest.MinimumHostApiVersion))
             throw new PluginPackageException("Plugin host API version range is inverted.");
         if (!VersionAtLeast(hostApiVersion, manifest.MinimumHostApiVersion)
