@@ -6,7 +6,9 @@ on:
       - "pos/**"
     paths:
       - "projects/personal-office-suite/src/PersonalOfficeSuite.Word/**"
+      - "projects/personal-office-suite/src/PersonalOfficeSuite.Core/**"
       - "projects/personal-office-suite/tests/PersonalOfficeSuite.Word.Tests/**"
+      - "projects/personal-office-suite/tests/PersonalOfficeSuite.ContractChecks/**"
       - "projects/personal-office-suite/scripts/word_visual_regression.py"
       - "projects/personal-office-suite/docs/product/word-engine-first-slice.md"
       - ".github/workflows/personal-office-suite-word.yml"
@@ -16,7 +18,9 @@ on:
       - "pos/**"
     paths:
       - "projects/personal-office-suite/src/PersonalOfficeSuite.Word/**"
+      - "projects/personal-office-suite/src/PersonalOfficeSuite.Core/**"
       - "projects/personal-office-suite/tests/PersonalOfficeSuite.Word.Tests/**"
+      - "projects/personal-office-suite/tests/PersonalOfficeSuite.ContractChecks/**"
       - "projects/personal-office-suite/scripts/word_visual_regression.py"
       - "projects/personal-office-suite/docs/product/word-engine-first-slice.md"
       - ".github/workflows/personal-office-suite-word.yml"
