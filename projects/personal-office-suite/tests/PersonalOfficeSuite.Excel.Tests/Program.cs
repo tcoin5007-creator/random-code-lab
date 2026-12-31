@@ -385,6 +385,42 @@ try
     Require(styleInfo.VerticalAlignment == "Center", "Cell style must preserve vertical alignment.");
     Require(styleInfo.WrapText, "Cell style must enable text wrapping.");
 
+    using (var document = SpreadsheetDocument.Open(stylePath, true))
+    {
+        var workbookPart = document.WorkbookPart!;
+        var stylesheet = workbookPart.WorkbookStylesPart!.Stylesheet!;
+        var baseFont = stylesheet.Fonts!.Elements<Font>().First();
+        var firstBaseFontChild = baseFont.FirstChild
+            ?? throw new InvalidOperationException("The base font fixture must contain schema-ordered children.");
+        baseFont.InsertBefore(new Bold { Val = false }, firstBaseFontChild);
+        var fontSize = baseFont.GetFirstChild<FontSize>()
+            ?? throw new InvalidOperationException("The base font fixture must include a size element.");
+        baseFont.InsertBefore(new Underline { Val = UnderlineValues.None }, fontSize);
+
+        var cellFormats = stylesheet.CellFormats!;
+        var disabledFontStyle = new CellFormat { FontId = 0U, ApplyFont = true };
+        cellFormats.Append(disabledFontStyle);
+        cellFormats.Count = (uint)cellFormats.Elements<CellFormat>().Count();
+        var disabledFontStyleIndex = (uint)(cellFormats.Elements<CellFormat>().Count() - 1);
+
+        var sheet = workbookPart.Workbook!.Sheets!.Elements<Sheet>()
+            .Single(item => item.Name?.Value == "Report");
+        var worksheetPart = (WorksheetPart)workbookPart.GetPartById(sheet.Id!);
+        var sheetData = worksheetPart.Worksheet!.GetFirstChild<SheetData>()
+            ?? throw new InvalidOperationException("The style inspection fixture requires SheetData.");
+        sheetData.Append(new Row(
+            new Cell { CellReference = "B4", StyleIndex = disabledFontStyleIndex })
+        { RowIndex = 4U });
+
+        stylesheet.Save();
+        worksheetPart.Worksheet.Save();
+    }
+    var disabledFontInfo = styleService.InspectStyles(stylePath, "Report", "B4").Single();
+    Require(!disabledFontInfo.Bold, "An explicit OOXML bold=false flag must be inspected as false.");
+    Require(!disabledFontInfo.Underline, "An explicit OOXML underline=none flag must be inspected as false.");
+    Require(service.Validate(stylePath).Count == 0,
+        "Explicitly disabled font flags must remain a valid OOXML styles part.");
+
     var duplicateStyle = styleService.ApplyStyle(stylePath, "Report", "B2", styleDefinition);
     Require(
         duplicateStyle.StyleIndex == styled.StyleIndex,
