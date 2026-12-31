@@ -472,7 +472,10 @@ public sealed class ExcelCellStyleService
     {
         using var document = SpreadsheetDocument.Open(path, false, new OpenSettings { MaxCharactersInPart = MaximumXmlCharacters });
         return new OpenXmlValidator().Validate(document).Take(20)
-            .Select(error => error.Description ?? "Unknown Open XML validation error.").ToArray();
+            .Select(error =>
+                $"{error.Description ?? "Unknown Open XML validation error."} "
+                + $"[Part: {error.Part?.Uri?.ToString() ?? "unknown"}, Path: {error.Path?.XPath ?? "unknown"}, Node: {error.Node?.LocalName ?? "unknown"}]")
+            .ToArray();
     }
 
     private void ValidateExistingPackage(string path)
