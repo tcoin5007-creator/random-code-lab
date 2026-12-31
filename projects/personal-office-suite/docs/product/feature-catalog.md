@@ -245,15 +245,17 @@ The initial local-first storage adapter provides immutable content-addressed blo
 
 Limits and semantics are specified in `docs/product/local-resource-store-first-slice.md`. This store is a local file-backed prototype. It is not yet the authoritative multi-user/server metadata database and does not itself provide identity, workspace authorization, encryption, backup or remote object storage.
 
-## Excel Engine implementation snapshot — worksheet, style and data-validation tranche
+## Excel Engine implementation snapshot — worksheet, style, validation and native-table tranche
 
-These code subsets are included in the current-main transplant and remain pending exact-head CI until every corresponding test passes.
+The bounded operations below passed the PR #22 exact-head Excel, .NET/API, repository-validation and Python test workflows. They are VERIFIED only for the controlled package-level contract exercised by the tests; this does not complete any parent Excel capability group or establish general workbook fidelity.
 
 | Feature ID | Implemented subset | Status | Evidence boundary |
 |---|---|---|---|
-| XLS-001 | Add, rename, move, list, hide, very-hide, unhide and delete worksheets; relationship checks; active-tab maintenance; conservative formula/defined-name protection | IMPLEMENTED pending exact-head CI | ExcelWorkbookStructureService lifecycle tests |
-| XLS-002 | Reusable cell styles applied/inspected on A1 cells and bounded rectangular ranges | IMPLEMENTED pending exact-head CI | ExcelCellStyleService round-trip tests |
-| XLS-005 | Add/list/remove list, whole, decimal, date/time, text-length and custom-formula validation rules with bounded operators/messages | IMPLEMENTED pending exact-head CI | ExcelDataValidationService tests |
-| XLS-006 | Font, solid fill, uniform borders, alignment, wrap and custom number formats with style-table deduplication | IMPLEMENTED pending exact-head CI | Style deduplication, format ID and OpenXmlValidator tests |
+| XLS-001 | Add, rename, move, list, hide, very-hide, unhide and delete worksheets; relationship checks; active-tab recovery; final-visible-sheet protection; conservative formula/defined-name protection | VERIFIED for the bounded PR #22 profile | ExcelWorkbookStructureService lifecycle, active-tab and atomic-failure tests |
+| XLS-002 | Apply and inspect reusable cell styles on A1 cells and bounded rectangular ranges, including font underline, border color and custom number formats | VERIFIED for the bounded PR #22 profile | ExcelCellStyleService round-trip, inspection, deduplication and invalid-style atomicity tests |
+| XLS-005 | Create/list/remove native tables with bounded ranges, unique headers, AutoFilter relationships and overlap guards; add/list/remove list, whole, decimal, date/time, text-length and custom-formula validation rules with bounded operators and prompts | VERIFIED for the bounded PR #22 profile | ExcelTableService and ExcelDataValidationService positive, negative, round-trip and package-validation tests |
+| XLS-006 | Font, solid fill, uniform borders, alignment, wrap and custom number formats with style-table deduplication | VERIFIED for the bounded PR #22 profile | Style deduplication, complete inspected snapshot fields, format ID and OpenXmlValidator tests |
 
-Limits: no conditional formatting, themes, data bars, icon sets, color scales, table styles, complete style inheritance, user-entry-time enforcement UI, named-list resolution or full Excel-specific data-validation behavior. Worksheet rename/delete are conservative and do not claim complete reference-graph rewriting.
+Evidence: PR #22 (POS-EXCEL-0004) exact-head workflows; the Excel test executable reports successful XLSX creation/value/formula storage, worksheet lifecycle/active-tab recovery, style/number-format round-trip, data-validation round-trip and native-table creation/removal.
+
+Limits: no conditional formatting, themes, data bars, icon sets, color scales, full style inheritance, user-entry-time validation UI, named-list resolution, calculated table columns, structured-reference rewriting, totals rows, table expansion or complete Excel-specific behavior. Worksheet rename/delete remain conservative and do not claim complete reference-graph rewriting.
