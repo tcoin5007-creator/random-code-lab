@@ -57,7 +57,10 @@ try
         sharedPart.SharedStringTable = sharedStringTable;
         sharedStringTable.Save();
 
-        var sheet = workbookPart.Workbook.Sheets!.Elements<Sheet>().Single();
+        var workbook = workbookPart.Workbook
+            ?? throw new InvalidOperationException("Workbook XML is missing from the shared-string fixture.");
+        var sheet = workbook.Sheets?.Elements<Sheet>().Single()
+            ?? throw new InvalidOperationException("The shared-string fixture worksheet is missing.");
         var worksheetPart = (WorksheetPart)workbookPart.GetPartById(sheet.Id!);
         var sheetData = worksheetPart.Worksheet!.GetFirstChild<SheetData>()!;
         var row = new Row { RowIndex = 1U };
