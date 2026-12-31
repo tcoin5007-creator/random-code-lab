@@ -336,7 +336,7 @@ try
         "B2:B20",
         new ExcelDataValidationDefinition(
             ExcelDataValidationType.List,
-            "\\"Open,Closed,Pending\\"",
+            "\"Open,Closed,Pending\"",
             AllowBlank: false,
             ShowErrorMessage: true,
             ErrorTitle: "Invalid status",
@@ -390,7 +390,7 @@ try
             validationPath,
             "Input",
             "B10:B30",
-            new ExcelDataValidationDefinition(ExcelDataValidationType.List, "\\"Y,N\\"")),
+            new ExcelDataValidationDefinition(ExcelDataValidationType.List, "\"Y,N\"")),
         "Overlapping validation ranges must be rejected.");
     Require(
         HashFile(validationPath).SequenceEqual(validationBeforeRejectedOverlap),
@@ -427,7 +427,7 @@ try
             "F2:F20",
             new ExcelDataValidationDefinition(
                 ExcelDataValidationType.List,
-                "\\"A,B\\"",
+                "\"A,B\"",
                 Formula2: "C2")),
         "List validation must reject an unexpected Formula2.");
     ExpectExcelException(
@@ -435,7 +435,7 @@ try
             validationPath,
             "Input",
             "G2:G200000",
-            new ExcelDataValidationDefinition(ExcelDataValidationType.List, "\\"A,B\\"")),
+            new ExcelDataValidationDefinition(ExcelDataValidationType.List, "\"A,B\"")),
         "Data validation ranges must respect the 100,000-cell operation limit.");
     ExpectExcelException(
         () => validationService.SetValidation(
@@ -444,7 +444,7 @@ try
             "H2:H20",
             new ExcelDataValidationDefinition(
                 ExcelDataValidationType.List,
-                "\\"A,B\\"",
+                "\"A,B\"",
                 ErrorMessage: new string('X', 226))),
         "Data validation error messages must respect Excel's 225-character limit.");
 
