@@ -1,14 +1,19 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using PersonalOfficeSuite.Word;
 
 return await WordCli.RunAsync(args);
 
 internal static class WordCli
 {
+    private const long MaximumDefinitionFileBytes = 16L * 1024 * 1024;
+
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true,
-        PropertyNameCaseInsensitive = true
+        PropertyNameCaseInsensitive = true,
+        MaxDepth = 32,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
     };
 
     public static async Task<int> RunAsync(string[] args)
@@ -91,6 +96,18 @@ internal static class WordCli
         }
 
         var definitionPath = Path.GetFullPath(args[1]);
+        var definitionFile = new FileInfo(definitionPath);
+        if (!definitionFile.Exists)
+        {
+            throw new FileNotFoundException("The document definition JSON file does not exist.", definitionPath);
+        }
+
+        if (definitionFile.Length <= 0 || definitionFile.Length > MaximumDefinitionFileBytes)
+        {
+            throw new WordDocumentException(
+                $"The JSON definition must be between 1 byte and {MaximumDefinitionFileBytes} bytes.");
+        }
+
         var outputPath = Path.GetFullPath(args[2]);
         var json = await File.ReadAllTextAsync(definitionPath);
         var definition = JsonSerializer.Deserialize<WordDocumentDefinition>(json, JsonOptions)
