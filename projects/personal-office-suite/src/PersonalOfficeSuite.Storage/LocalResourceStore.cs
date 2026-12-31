@@ -445,7 +445,7 @@ public sealed class LocalResourceStore
             || !IdentifierRegex.IsMatch(metadata.ResourceType)
             || metadata.Versions is null
             || metadata.Versions.Count is < 1
-                or > 10_000
+                || metadata.Versions.Count > options.MaximumVersionsPerResource
             || metadata.CurrentVersion != metadata.Versions.Count)
         {
             throw new ResourceIntegrityException("Resource metadata identity or version sequence is invalid.");
@@ -643,7 +643,7 @@ public sealed class LocalResourceStore
     }
 }
 
-public sealed class ResourceStoreException : Exception
+public class ResourceStoreException : Exception
 {
     public ResourceStoreException(string message) : base(message) { }
     public ResourceStoreException(string message, Exception innerException) : base(message, innerException) { }
