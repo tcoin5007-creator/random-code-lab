@@ -105,6 +105,17 @@ try
     Require(installed[0].PluginId == "com.example.sample", "Plugin inventory ID must match the manifest.");
     Require(installed[0].State == PluginInstallState.InstalledDisabled, "Plugin inventory must preserve disabled-by-default state.");
 
+    var installedMetadataPath = Path.Combine(receipt.InstalledPath, "installation.json");
+    var originalInstalledMetadata = await File.ReadAllTextAsync(installedMetadataPath);
+    await File.WriteAllTextAsync(installedMetadataPath, originalInstalledMetadata.Replace(
+        receipt.InstalledPath,
+        Path.Combine(root, "outside-store"),
+        StringComparison.Ordinal));
+    await ExpectPluginException(
+        () => store.ListInstalledAsync(),
+        "Installed inventory must reject metadata whose recorded path escapes its package directory.");
+    await File.WriteAllTextAsync(installedMetadataPath, originalInstalledMetadata);
+
     await ExpectPluginException(
         () => store.InstallAsync(packagePath),
         "Installing the same plugin version twice must be rejected.");
@@ -186,6 +197,57 @@ try
     await ExpectPluginException(
         () => verifier.InspectAsync(invalidPermissionPath),
         "Unknown or dangerous permission requests must be rejected.");
+
+    var broadFilesystemScopePath = Path.Combine(root, "broad-filesystem-scope.posplug");
+    await CreateSignedPackageAsync(
+        broadFilesystemScopePath,
+        CreateManifest(
+            pluginId: "com.example.broad-filesystem",
+            permissions: [new PluginPermission("filesystem.read", "*")]),
+        signingKey,
+        keyId);
+    await ExpectPluginException(
+        () => verifier.InspectAsync(broadFilesystemScopePath),
+        "Filesystem wildcard permission scopes must be rejected.");
+
+    var dotFilesystemScopePath = Path.Combine(root, "dot-filesystem-scope.posplug");
+    await CreateSignedPackageAsync(
+        dotFilesystemScopePath,
+        CreateManifest(
+            pluginId: "com.example.dot-filesystem",
+            permissions: [new PluginPermission("filesystem.write", ".")]),
+        signingKey,
+        keyId);
+    await ExpectPluginException(
+        () => verifier.InspectAsync(dotFilesystemScopePath),
+        "Filesystem dot-segment permission scopes must be rejected.");
+
+    var unexpectedRootPath = Path.Combine(root, "unexpected-root.posplug");
+    using (var stream = new FileStream(unexpectedRootPath, FileMode.CreateNew))
+    using (var archive = new ZipArchive(stream, ZipArchiveMode.Create))
+    {
+        var manifestEntry = archive.CreateEntry("manifest.json", CompressionLevel.Optimal);
+        await using (var output = manifestEntry.Open())
+            await JsonSerializer.SerializeAsync(output, CreateManifest(pluginId: "com.example.extra-root"), PluginJsonOptions());
+
+        var signatureEntry = archive.CreateEntry("signature.json", CompressionLevel.Optimal);
+        await using (var output = signatureEntry.Open())
+            await JsonSerializer.SerializeAsync(
+                output,
+                new PluginPackageSignature(keyId, PluginPackageLimits.SignatureAlgorithm, Convert.ToBase64String(new byte[256])),
+                PluginJsonOptions());
+
+        var payloadEntry = archive.CreateEntry("payload/Example.Plugin.dll", CompressionLevel.Optimal);
+        await using (var output = payloadEntry.Open())
+            await output.WriteAsync("signed-payload"u8.ToArray());
+
+        var unexpectedEntry = archive.CreateEntry("unexpected.json", CompressionLevel.Optimal);
+        await using (var output = unexpectedEntry.Open())
+            await output.WriteAsync("{}"u8.ToArray());
+    }
+    await ExpectPluginException(
+        () => verifier.InspectAsync(unexpectedRootPath),
+        "Unexpected non-payload root entries must be rejected before signature verification.");
 
     var incompatiblePath = Path.Combine(root, "incompatible.posplug");
     var incompatibleManifest = CreateManifest(pluginId: "com.example.incompatible") with
