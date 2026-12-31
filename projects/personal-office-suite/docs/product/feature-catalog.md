@@ -214,3 +214,20 @@ The initial formula-kernel branch passes its exact-head build and executable tes
 | XLS-004 | Initial aggregation/logical/math/text/information function subset in the formula-kernel specification | IMPLEMENTED pending transplant CI | Function subset tests; cross-application conformance remains open |
 
 Not implemented: complete Excel coercion, dates/time systems/functions, external and cross-sheet references, defined names, structured references, dynamic arrays/spills, iterative/volatile calculation, complete Excel function catalogue, financial/statistical/engineering function families, incremental dependency invalidation, calculation chain, workbook-scale performance profile and Microsoft Excel differential conformance. Formula text calculation is not full Excel compatibility.
+
+## Verified plugin package manager implementation snapshot
+
+The bounded local plugin package lifecycle is implemented and verified on its current source branch. It does not include code execution or plugin activation.
+
+| Capability | Verified behavior | Status |
+|---|---|---|
+| Package manifest and version contract | Strict JSON manifest, host API compatibility, bounded capability/permission/dependency lists | VERIFIED for manifest v1 |
+| Package integrity | Canonical SHA-256 digest over uncompressed entries; RSA-PSS-SHA256 detached signature | VERIFIED for RSA 2048–8192-bit test keys |
+| Trust | Administrator-provided public-key trust store; unknown signer rejected | VERIFIED for local trust-store fixture |
+| Archive safety | Size, entry-count, compression-ratio, path traversal, duplicate and symlink checks; unexpected root entries rejected | VERIFIED for tested adversarial fixtures |
+| Package build | Source-folder validation, normalized package paths, signing and verification before promotion | VERIFIED for CLI fixture |
+| Local installation | Verified snapshot, staging extraction, atomic directory promotion, duplicate-install rejection | VERIFIED for local store fixture |
+| Inventory and uninstall | Metadata path integrity, list and isolated package removal | VERIFIED for tested lifecycle |
+| Activation/runtime | No payload execution; all packages remain disabled | NOT IMPLEMENTED — intentionally blocked pending sandbox and permission broker |
+
+Feature mapping: SHR-010 (extensibility), SHR-012 (security and audit), SHR-013 (data portability) and SHR-011 (automation integration points). These are partial implementation records, not full group completion.
