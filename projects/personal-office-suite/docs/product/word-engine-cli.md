@@ -49,7 +49,7 @@ pos-word append output.docx "Reviewed by the operations team." --italic
 pos-word validate output.docx
 ```
 
-Read prints document paragraphs as JSON. Validate runs the Open XML SDK validator and returns a non-zero exit code when validation errors exist.
+Read prints document paragraphs as JSON. Validate runs the Open XML SDK validator and returns a non-zero exit code when validation errors exist. Definition JSON is limited to 16 MiB, has a maximum nesting depth of 32, and rejects unknown properties so spelling mistakes do not silently disappear.
 
 ## Exit codes
 
