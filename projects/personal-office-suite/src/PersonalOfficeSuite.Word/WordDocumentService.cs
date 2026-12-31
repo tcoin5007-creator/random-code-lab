@@ -268,13 +268,9 @@ public sealed class WordDocumentService
             throw new WordDocumentException("A paragraph exceeds the supported character limit.");
         }
 
-        if (paragraph.Text.Any(character =>
-            char.IsControl(character)
-            && character is not '\t'
-            && character is not '\r'
-            && character is not '\n'))
+        if (paragraph.Text.Any(char.IsControl))
         {
-            throw new WordDocumentException("Paragraph text contains unsupported control characters.");
+            throw new WordDocumentException("Paragraph text contains control characters. Use separate paragraphs for line breaks.");
         }
     }
 
