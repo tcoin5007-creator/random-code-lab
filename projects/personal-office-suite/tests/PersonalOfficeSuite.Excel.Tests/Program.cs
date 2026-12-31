@@ -273,13 +273,23 @@ try
     var activeDeletePath = Path.Combine(root, "active-worksheet-delete.xlsx");
     service.Create(activeDeletePath, "VisibleA");
     structure.AddWorksheet(activeDeletePath, "HiddenB", position: 1);
-    structure.SetWorksheetVisibility(activeDeletePath, "HiddenB", ExcelWorksheetVisibility.Hidden);
     structure.AddWorksheet(activeDeletePath, "ActiveC", position: 1);
     using (var document = SpreadsheetDocument.Open(activeDeletePath, true))
     {
         var workbook = document.WorkbookPart!.Workbook!;
         workbook.BookViews!.Elements<WorkbookView>().First().ActiveTab = 1U;
         workbook.Save();
+    }
+
+    structure.SetWorksheetVisibility(activeDeletePath, "HiddenB", ExcelWorksheetVisibility.Hidden);
+    using (var document = SpreadsheetDocument.Open(activeDeletePath, false))
+    {
+        var workbook = document.WorkbookPart!.Workbook!;
+        var sheets = workbook.Sheets!.Elements<Sheet>().ToArray();
+        var activeTab = checked((int)workbook.BookViews!.Elements<WorkbookView>().First().ActiveTab!.Value);
+        Require(
+            sheets[activeTab].Name?.Value == "ActiveC",
+            "Hiding a non-active worksheet must preserve the user's active worksheet.");
     }
 
     structure.DeleteWorksheet(activeDeletePath, "ActiveC");
