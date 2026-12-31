@@ -407,6 +407,10 @@ try
         Require(
             updatedSection.GetFirstChild<PageMargin>()?.Left?.Value == 1080,
             "Page layout update did not set 0.75-inch left margin.");
+        var updatedFooterText = updatedDocument.MainDocumentPart.FooterParts.Single().Footer!.InnerText;
+        Require(
+            updatedFooterText.Contains("Updated footer — Personal Office Suite 1", StringComparison.Ordinal),
+            "Footer page-number field is missing its explicit separator.");
     }
 
     var phaseTwoInspection = richService.Inspect(richPath);
