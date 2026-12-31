@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text;
-using System.Text.RegularExpressions;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Spreadsheet;
@@ -42,8 +41,9 @@ public sealed class ExcelWorkbookStructureService
         Mutate(workbookPath, workbook =>
         {
             var workbookPart = GetWorkbookPart(workbook);
-            var sheets = workbookPart.Workbook.Sheets
-                ?? workbookPart.Workbook.AppendChild(new Sheets());
+            var workbookXml = GetWorkbook(workbookPart);
+            var sheets = workbookXml.Sheets
+                ?? workbookXml.AppendChild(new Sheets());
             var current = sheets.Elements<Sheet>().ToArray();
             if (current.Length >= MaximumWorksheetCount)
                 throw new ExcelWorkbookException("A workbook may contain at most 128 worksheets.");
@@ -70,7 +70,7 @@ public sealed class ExcelWorkbookStructureService
             if (insertPosition < 0 || insertPosition > current.Length)
                 throw new ExcelWorkbookException("Worksheet insertion position is outside the existing worksheet range.");
             sheets.InsertAt(newSheet, insertPosition);
-            workbookPart.Workbook.Save();
+            workbookXml.Save();
         });
     }
 
@@ -83,12 +83,13 @@ public sealed class ExcelWorkbookStructureService
         Mutate(workbookPath, workbook =>
         {
             var workbookPart = GetWorkbookPart(workbook);
-            var sheets = workbookPart.Workbook.Sheets?.Elements<Sheet>().ToArray()
+            var workbookXml = GetWorkbook(workbookPart);
+            var sheets = workbookXml.Sheets?.Elements<Sheet>().ToArray()
                 ?? throw new ExcelWorkbookException("Workbook has no worksheet collection.");
             var target = FindSheet(sheets, currentName);
             EnsureNameIsUnique(sheets.Where(sheet => !ReferenceEquals(sheet, target)), newName);
             target.Name = newName;
-            workbookPart.Workbook.Save();
+            workbookXml.Save();
         });
     }
 
@@ -100,7 +101,8 @@ public sealed class ExcelWorkbookStructureService
         Mutate(workbookPath, workbook =>
         {
             var workbookPart = GetWorkbookPart(workbook);
-            var sheets = workbookPart.Workbook.Sheets
+            var workbookXml = GetWorkbook(workbookPart);
+            var sheets = workbookXml.Sheets
                 ?? throw new ExcelWorkbookException("Workbook has no worksheet collection.");
             var ordered = sheets.Elements<Sheet>().ToList();
             var sheet = FindSheet(ordered, worksheetName);
@@ -115,7 +117,7 @@ public sealed class ExcelWorkbookStructureService
             for (var index = 0; index < ordered.Count; index++)
                 sheets.InsertAt(ordered[index], index);
 
-            workbookPart.Workbook.Save();
+            workbookXml.Save();
         });
     }
 
@@ -127,7 +129,8 @@ public sealed class ExcelWorkbookStructureService
         Mutate(workbookPath, workbook =>
         {
             var workbookPart = GetWorkbookPart(workbook);
-            var sheets = workbookPart.Workbook.Sheets?.Elements<Sheet>().ToArray()
+            var workbookXml = GetWorkbook(workbookPart);
+            var sheets = workbookXml.Sheets?.Elements<Sheet>().ToArray()
                 ?? throw new ExcelWorkbookException("Workbook has no worksheets.");
             var target = FindSheet(sheets, worksheetName);
 
@@ -158,7 +161,8 @@ public sealed class ExcelWorkbookStructureService
         Mutate(workbookPath, workbook =>
         {
             var workbookPart = GetWorkbookPart(workbook);
-            var sheets = workbookPart.Workbook.Sheets?.Elements<Sheet>().ToArray()
+            var workbookXml = GetWorkbook(workbookPart);
+            var sheets = workbookXml.Sheets?.Elements<Sheet>().ToArray()
                 ?? throw new ExcelWorkbookException("Workbook has no worksheets.");
             if (sheets.Length <= 1)
                 throw new ExcelWorkbookException("The final worksheet cannot be deleted.");
@@ -194,7 +198,8 @@ public sealed class ExcelWorkbookStructureService
                 new OpenSettings { MaxCharactersInPart = MaximumXmlCharacters });
             var workbookPart = document.WorkbookPart
                 ?? throw new ExcelWorkbookException("Workbook part is missing.");
-            var sheets = workbookPart.Workbook.Sheets?.Elements<Sheet>().ToArray()
+            var workbookXml = GetWorkbook(workbookPart);
+            var sheets = workbookXml.Sheets?.Elements<Sheet>().ToArray()
                 ?? throw new ExcelWorkbookException("Workbook has no worksheets.");
 
             return sheets.Select((sheet, index) =>
@@ -279,6 +284,10 @@ public sealed class ExcelWorkbookStructureService
         document.WorkbookPart
         ?? throw new ExcelWorkbookException("Workbook part is missing.");
 
+    private static Workbook GetWorkbook(WorkbookPart workbookPart) =>
+        workbookPart.Workbook
+        ?? throw new ExcelWorkbookException("Workbook XML is missing.");
+
     private static Sheet FindSheet(IEnumerable<Sheet> sheets, string name)
     {
         if (string.IsNullOrWhiteSpace(name))
@@ -317,7 +326,7 @@ public sealed class ExcelWorkbookStructureService
             }
         }
 
-        foreach (var definedName in workbookPart.Workbook.DefinedNames?.Elements<DefinedName>() ?? [])
+        foreach (var definedName in GetWorkbook(workbookPart).DefinedNames?.Elements<DefinedName>() ?? [])
         {
             var formulaText = definedName.Text ?? string.Empty;
             if (formulaText.Contains(quotedReference, StringComparison.OrdinalIgnoreCase)
@@ -360,12 +369,12 @@ public sealed class ExcelWorkbookStructureService
         var fullPath = Path.GetFullPath(path);
         if (!File.Exists(fullPath))
             throw new ExcelWorkbookException("Workbook does not exist.");
-        if (new FileInfo(fullPath).Length > PluginLikeWorkbookLimit())
+        if (new FileInfo(fullPath).Length > MaximumWorkbookBytes)
             throw new ExcelWorkbookException("Workbook exceeds the 32 MiB size limit.");
         return fullPath;
     }
 
-    private static long PluginLikeWorkbookLimit() => 32L * 1024 * 1024;
+    private const long MaximumWorkbookBytes = 32L * 1024 * 1024;
 
     private static string TemporaryPath(string path) =>
         Path.Combine(
