@@ -121,7 +121,9 @@ public sealed class ExcelWorkbookService
             {
                 var workbookPart = document.WorkbookPart
                     ?? throw new ExcelWorkbookException("Workbook part is missing.");
-                var sheet = workbookPart.Workbook.Sheets?.Elements<Sheet>()
+                var workbook = workbookPart.Workbook
+                    ?? throw new ExcelWorkbookException("Workbook XML is missing.");
+                var sheet = workbook.Sheets?.Elements<Sheet>()
                     .SingleOrDefault(item => string.Equals(item.Name?.Value, worksheetName, StringComparison.Ordinal))
                     ?? throw new ExcelWorkbookException("Worksheet was not found.");
                 var worksheetPart = (WorksheetPart)workbookPart.GetPartById(sheet.Id!);
@@ -212,18 +214,22 @@ public sealed class ExcelWorkbookService
     private static ExcelValue ReadCellValue(Cell cell, WorkbookPart workbookPart)
     {
         var raw = cell.CellValue?.Text;
-        return cell.DataType?.Value switch
-        {
-            CellValues.InlineString => ExcelValue.FromText(cell.InlineString?.InnerText ?? string.Empty),
-            CellValues.SharedString => ReadSharedString(raw, workbookPart),
-            CellValues.String => ExcelValue.FromText(raw ?? string.Empty),
-            CellValues.Boolean => ExcelValue.FromBoolean(raw is "1" or "true" or "TRUE"),
-            CellValues.Error => ExcelValue.Error(raw ?? "#VALUE!"),
-            _ => double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
-                && double.IsFinite(number)
-                    ? ExcelValue.FromNumber(number)
-                    : ExcelValue.Blank
-        };
+        var dataType = cell.DataType?.Value;
+        if (dataType == CellValues.InlineString)
+            return ExcelValue.FromText(cell.InlineString?.InnerText ?? string.Empty);
+        if (dataType == CellValues.SharedString)
+            return ReadSharedString(raw, workbookPart);
+        if (dataType == CellValues.String)
+            return ExcelValue.FromText(raw ?? string.Empty);
+        if (dataType == CellValues.Boolean)
+            return ExcelValue.FromBoolean(raw is "1" or "true" or "TRUE");
+        if (dataType == CellValues.Error)
+            return ExcelValue.Error(raw ?? "#VALUE!");
+
+        return double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
+            && double.IsFinite(number)
+                ? ExcelValue.FromNumber(number)
+                : ExcelValue.Blank;
     }
 
     private static ExcelValue ReadSharedString(string? raw, WorkbookPart workbookPart)
