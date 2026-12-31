@@ -837,7 +837,8 @@ public sealed class ExcelFormulaEngine
             {
                 var operation = current.Type;
                 Advance();
-                return new UnaryExpression(operation, ParseUnary());
+                // Exponentiation binds more tightly than a leading sign.
+                return new UnaryExpression(operation, ParseExpression(5));
             }
 
             return ParsePrimary();
@@ -966,10 +967,20 @@ public sealed class ExcelFormulaEngine
                 case '"':
                     return ReadString();
                 case '#':
-                    while (position < source.Length && !char.IsWhiteSpace(source[position])
-                        && source[position] is not (',' or ')' or '+' or '-' or '*' or '/' or '^' or '&'))
-                        position++;
-                    return new Token(TokenType.Error, source[start..position]);
+                {
+                    string[] errorCodes =
+                    [
+                        "#GETTING_DATA", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?",
+                        "#NUM!", "#N/A", "#NULL!", "#SPILL!", "#CALC!", "#FIELD!",
+                        "#BLOCKED!", "#UNKNOWN!", "#BUSY!", "#CONNECT!"
+                    ];
+                    var matched = errorCodes.FirstOrDefault(code =>
+                        source.AsSpan(start).StartsWith(code, StringComparison.OrdinalIgnoreCase));
+                    if (matched is null)
+                        throw new FormulaParseException("Unknown spreadsheet error literal.");
+                    position = start + matched.Length;
+                    return new Token(TokenType.Error, matched.ToUpperInvariant());
+                }
             }
 
             if (char.IsAsciiDigit(character) || character == '.')
