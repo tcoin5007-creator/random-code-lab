@@ -141,6 +141,12 @@ public sealed class ExcelFormulaEngine
                     : ExcelValue.Blank;
             }
 
+            // Avoid unbounded recursive evaluation on adversarial dependency chains.
+            if (stack.Count >= MaximumNestingDepth)
+            {
+                return ExcelValue.Error("#VALUE!");
+            }
+
             state[normalized] = VisitState.Visiting;
             stack.Add(normalized);
 
@@ -808,27 +814,35 @@ public sealed class ExcelFormulaEngine
 
         private FormulaExpression ParseExpression(int minimumPrecedence)
         {
-            var left = ParseUnary();
-            while (true)
+            EnterNesting();
+            try
             {
-                if (current.Type == TokenType.Percent && 6 >= minimumPrecedence)
+                var left = ParseUnary();
+                while (true)
                 {
+                    if (current.Type == TokenType.Percent && 6 >= minimumPrecedence)
+                    {
+                        Advance();
+                        left = new PercentExpression(left);
+                        continue;
+                    }
+
+                    var precedence = GetPrecedence(current.Type);
+                    if (precedence < minimumPrecedence) break;
+
+                    var operation = current.Type;
                     Advance();
-                    left = new PercentExpression(left);
-                    continue;
+                    var nextMinimum = operation == TokenType.Caret ? precedence : precedence + 1;
+                    var right = ParseExpression(nextMinimum);
+                    left = new BinaryExpression(operation, left, right);
                 }
 
-                var precedence = GetPrecedence(current.Type);
-                if (precedence < minimumPrecedence) break;
-
-                var operation = current.Type;
-                Advance();
-                var nextMinimum = operation == TokenType.Caret ? precedence : precedence + 1;
-                var right = ParseExpression(nextMinimum);
-                left = new BinaryExpression(operation, left, right);
+                return left;
             }
-
-            return left;
+            finally
+            {
+                ExitNesting();
+            }
         }
 
         private FormulaExpression ParseUnary()
@@ -886,7 +900,6 @@ public sealed class ExcelFormulaEngine
                     if (current.Type != TokenType.LeftParenthesis)
                         return new NameExpression();
 
-                    EnterNesting();
                     Advance();
                     var arguments = new List<FormulaExpression>();
                     if (current.Type != TokenType.RightParenthesis)
@@ -900,15 +913,12 @@ public sealed class ExcelFormulaEngine
                     }
 
                     Expect(TokenType.RightParenthesis);
-                    ExitNesting();
                     return new FunctionExpression(name, arguments);
                 }
                 case TokenType.LeftParenthesis:
-                    EnterNesting();
                     Advance();
                     var expression = ParseExpression(0);
                     Expect(TokenType.RightParenthesis);
-                    ExitNesting();
                     return expression;
                 default:
                     throw new FormulaParseException($"Unexpected token '{current.Lexeme}'.");
