@@ -417,6 +417,23 @@ try
         () => validationService.SetValidation(
             validationPath,
             "Input",
+            "F2:F20",
+            new ExcelDataValidationDefinition(ExcelDataValidationType.Custom, "=")),
+        "Formula consisting only of an equals sign must be rejected after normalization.");
+    ExpectExcelException(
+        () => validationService.SetValidation(
+            validationPath,
+            "Input",
+            "F2:F20",
+            new ExcelDataValidationDefinition(
+                ExcelDataValidationType.List,
+                "\\"A,B\\"",
+                Formula2: "C2")),
+        "List validation must reject an unexpected Formula2.");
+    ExpectExcelException(
+        () => validationService.SetValidation(
+            validationPath,
+            "Input",
             "G2:G200000",
             new ExcelDataValidationDefinition(ExcelDataValidationType.List, "\\"A,B\\"")),
         "Data validation ranges must respect the 100,000-cell operation limit.");
