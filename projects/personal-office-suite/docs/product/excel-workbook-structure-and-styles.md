@@ -1,6 +1,6 @@
 # Excel Workbook Structure and Cell Formatting — Slice 2
 
-**Status:** implementation branch under exact-head CI review. The scope is deliberately bounded to worksheet lifecycle and reusable cell styles; it is not a complete Excel workbook editor.
+**Status:** VERIFIED for the bounded PR #22 package-level contract by exact-head CI and executable round-trip/negative tests. The scope remains deliberately bounded to worksheet lifecycle and reusable cell styles; it is not a complete Excel workbook editor.
 
 ## 1. Worksheet lifecycle contract
 
