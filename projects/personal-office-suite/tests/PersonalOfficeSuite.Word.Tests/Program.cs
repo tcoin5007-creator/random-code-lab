@@ -225,8 +225,132 @@ try
         "Rejecting duplicate ZIP entries must not modify source bytes.");
     Console.WriteLine("PASS: duplicate ZIP part names are rejected.");
 
+    var richService = new WordRichDocumentService();
+    var richPath = Path.Combine(temporaryRoot, "rich-document.docx");
+    var richDefinition = new WordRichDocumentDefinition(
+        "Advanced Word Engine Fixture",
+        [
+            new WordRichParagraph("Document overview", StyleId: "Heading1", OutlineLevel: 0, KeepWithNext: true),
+            new WordRichParagraph(
+                "Revenue improved across the quarter.",
+                Runs:
+                [
+                    new WordRichRun("Revenue "),
+                    new WordRichRun("improved", Bold: true, ColorHex: "008000", Highlight: "yellow"),
+                    new WordRichRun(" across the quarter.", Italic: true)
+                ],
+                Alignment: WordParagraphAlignment.Justify),
+            new WordRichParagraph("First list item", ListKind: WordListKind.Bullet),
+            new WordRichParagraph("Second list item", ListKind: WordListKind.Numbered),
+            new WordRichParagraph("Linked material", Runs:
+            [
+                new WordRichRun("Open the documentation", HyperlinkUrl: "https://learn.microsoft.com/")
+            ])
+        ],
+        [
+            new WordTableDefinition(
+                [
+                    new WordTableRow(["Metric", "Value"]),
+                    new WordTableRow(["Revenue", "Improved"]),
+                    new WordTableRow(["Quality", "Verified"])
+                ],
+                FirstRowIsHeader: true)
+        ],
+        new WordPageLayout(Landscape: true),
+        HeaderText: "Confidential — Internal Use",
+        FooterText: "Personal Office Suite",
+        IncludePageNumber: true,
+        IncludeTableOfContents: true,
+        Metadata: new WordDocumentMetadata(
+            Subject: "Word Engine integration fixture",
+            Author: "Personal Office Suite QA",
+            Keywords: "DOCX, WordprocessingML, quality"));
+
+    richService.Create(richPath, richDefinition);
+    var richInspection = richService.Inspect(richPath);
+    Require(richInspection.TableCount == 1, "Rich document table was not created.");
+    Require(richInspection.HyperlinkCount == 1, "Rich external hyperlink was not created.");
+    Require(richInspection.HeaderPartCount == 1, "Document header part was not created.");
+    Require(richInspection.FooterPartCount == 1, "Document footer part was not created.");
+    Require(richInspection.HasTableOfContents, "TOC field was not inserted.");
+    Require(
+        richInspection.Paragraphs.Any(text => text.Contains("Revenue improved", StringComparison.Ordinal)),
+        "Rich-text runs did not preserve paragraph text.");
+    Console.WriteLine("PASS: rich paragraphs, run formatting, headings, lists, tables, header/footer, page number and TOC.");
+
+    var imagePath = Path.Combine(temporaryRoot, "one-pixel.png");
+    await File.WriteAllBytesAsync(
+        imagePath,
+        Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"));
+    richService.AddImageToFirstParagraph(richPath, imagePath, "One pixel test image", 0.25, 0.25);
+    richService.AddBookmarkToFirstParagraph(richPath, "DocumentStart");
+    richService.AddCommentToFirstParagraph(
+        richPath,
+        "QA Author",
+        "QA",
+        "Review the document title and introductory section.");
+    richService.AddFootnoteToFirstParagraph(richPath, "This is a verified footnote fixture.");
+    richService.AddEndnoteToFirstParagraph(richPath, "This is a verified endnote fixture.");
+    richService.AddExternalHyperlinkToFirstParagraph(
+        richPath,
+        "OpenAI",
+        "https://openai.com/");
+    var replacements = richService.ReplaceText(richPath, "improved", "strengthened");
+    Require(replacements == 1, "Text replacement should replace one matching run.");
+    richService.AddTrackedInsertionToFirstParagraph(
+        richPath,
+        " Tracked insertion.",
+        "QA Author");
+
+    var reviewedInspection = richService.Inspect(richPath);
+    Require(reviewedInspection.ImageCount == 1, "The inline image part was not preserved.");
+    Require(reviewedInspection.BookmarkCount == 1, "The document bookmark was not created.");
+    Require(reviewedInspection.CommentCount == 1, "The document comment was not created.");
+    Require(reviewedInspection.FootnoteCount == 1, "The footnote was not created.");
+    Require(reviewedInspection.EndnoteCount == 1, "The endnote was not created.");
+    Require(reviewedInspection.HyperlinkCount == 2, "Expected the original and newly inserted hyperlinks.");
+    Require(
+        reviewedInspection.Paragraphs.Any(text => text.Contains("strengthened", StringComparison.Ordinal)),
+        "Text replacement did not update the intended rich-text run.");
+    Require(
+        reviewedInspection.Paragraphs.Any(text => text.Contains("Tracked insertion.", StringComparison.Ordinal)),
+        "Tracked insertion is not visible in the review document model.");
+
+    var acceptedChanges = richService.AcceptAllTrackedChanges(richPath);
+    Require(acceptedChanges >= 1, "AcceptAllTrackedChanges did not accept the inserted run.");
+    Require(
+        richService.Inspect(richPath).Paragraphs.Any(text =>
+            text.Contains("Tracked insertion.", StringComparison.Ordinal)),
+        "Accepting changes removed accepted text.");
+    Console.WriteLine("PASS: image, bookmark, comment, footnote, endnote, hyperlink, replace and accept tracked changes.");
+
+    var rejectPath = Path.Combine(temporaryRoot, "tracked-reject.docx");
+    File.Copy(richPath, rejectPath);
+    richService.AddTrackedInsertionToFirstParagraph(rejectPath, " Must be rejected.", "QA Author");
+    var rejectedChanges = richService.RejectAllTrackedChanges(rejectPath);
+    Require(rejectedChanges >= 1, "RejectAllTrackedChanges did not remove the insertion.");
+    Require(
+        !richService.Inspect(rejectPath).Paragraphs.Any(text =>
+            text.Contains("Must be rejected.", StringComparison.Ordinal)),
+        "RejectAllTrackedChanges left rejected inserted text in the document.");
+    Console.WriteLine("PASS: tracked-change rejection.");
+
+    ExpectWordException(
+        () => richService.AddExternalHyperlinkToFirstParagraph(
+            richPath,
+            "Unsafe target",
+            "javascript:alert(1)"),
+        "Non-HTTP external links must be rejected.");
+    Console.WriteLine("PASS: unsafe external hyperlink schemes are rejected.");
+
+    var richValidationErrors = new WordDocumentService().ValidatePackage(richPath);
+    Require(
+        richValidationErrors.Count == 0,
+        "Advanced DOCX package failed Open XML validation: " + string.Join(" | ", richValidationErrors));
+    Console.WriteLine("PASS: advanced DOCX passes full Open XML validation.");
+
     Console.WriteLine($"VISUAL_SAMPLE={samplePath}");
-    Console.WriteLine("PASS: Word Engine DOCX round-trip contract checks completed.");
+    Console.WriteLine("PASS: Word Engine DOCX and rich-authoring contract checks completed.");
 }
 finally
 {
