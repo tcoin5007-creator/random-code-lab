@@ -156,3 +156,17 @@ Mail and calendar data are sensitive. Test fixtures must be synthetic; connector
 ## No-silent-drop rule
 
 New capabilities discovered in public documentation, authorized user workflows, format specifications, or REA evidence must be added to this catalog before a product scope decision. If a feature is deferred or unsupported, its reason and user-visible impact must be recorded. The catalog must be reviewed at every release.
+
+
+## Verified implementation snapshot — Word Engine first slice
+
+The following rows describe the exact subset delivered by the first Word Engine branch. They do not mark the full capability groups complete.
+
+| Feature ID | Implemented subset | Status | Evidence |
+|---|---|---|---|
+| WRD-001 | Create a text-only DOCX; read paragraphs; append a paragraph; save via temporary file and replacement | VERIFIED for the controlled DOCX fixture | `PersonalOfficeSuite.Word.Tests` round-trip suite |
+| WRD-002 | Paragraph text runs with Arial, 16pt bold title, 11pt body, optional bold/italic | VERIFIED for the controlled fixture | Open XML structure checks and visual test |
+| WRD-003 | Letter page geometry, one-inch margins, paragraph spacing and automatic line spacing | VERIFIED for the controlled fixture | LibreOffice visual regression |
+| WRD-015 | DOCX package create/open/append/read; legacy DOC, DOCM, RTF and ODT are not supported by this first API | VERIFIED for the tested DOCX path only | Package validator and round-trip tests |
+
+All other capabilities within these groups remain unassessed, researched, specified, deferred, or unsupported only where their own evidence says so. In particular, these statuses do not establish Word version parity, Microsoft Word rendering parity, or arbitrary-document fidelity.
