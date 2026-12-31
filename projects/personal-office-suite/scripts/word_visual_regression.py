@@ -87,7 +87,6 @@ def render_docx(docx_path: Path, render_directory: Path, label: str) -> Path:
     profile.mkdir(parents=True, exist_ok=True)
     profile_uri = profile.resolve().as_uri()
     env = os.environ.copy()
-    env["SAL_USE_VCLPLUGIN"] = "gen"
 
     conversion_output = run(
         [
