@@ -23,8 +23,10 @@ public enum ExcelWorksheetVisibility
 
 /// <summary>
 /// Workbook and worksheet structure operations for the XLSX engine.
-/// Deletion is intentionally conservative: it refuses to remove a worksheet while
-/// formulas, defined names or related package parts may still depend on it.
+/// Source packages are preflighted with the shared archive safety validator before parsing;
+/// mutations run on a same-directory temporary copy and pass OpenXmlValidator before replace.
+/// Rename/delete are intentionally conservative to avoid silently breaking formula references
+/// or dropping package relationships the engine does not yet understand.
 /// </summary>
 public sealed class ExcelWorkbookStructureService
 {
