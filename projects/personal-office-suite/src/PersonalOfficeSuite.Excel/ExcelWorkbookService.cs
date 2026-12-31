@@ -306,7 +306,10 @@ public sealed class ExcelWorkbookService
                 ValidateWorksheetName(sheet.Name?.Value ?? string.Empty);
             }
             var errors = new OpenXmlValidator().Validate(document).Take(20)
-                .Select(error => error.Description ?? "Unknown Open XML validation error.").ToArray();
+                .Select(error =>
+                    $"{error.Description ?? "Unknown Open XML validation error."} "
+                    + $"[Part: {error.Part?.Uri ?? new Uri("/", UriKind.Relative)}, Path: {error.Path?.XPath ?? "unknown"}, Node: {error.Node?.LocalName ?? "unknown"}]")
+                .ToArray();
             return errors;
         }
         catch (ExcelWorkbookException) { throw; }
