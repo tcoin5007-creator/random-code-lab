@@ -14,11 +14,10 @@ import tempfile
 from pathlib import Path
 
 from docx import Document
-from docx.enum.text import WD_LINE_SPACING
 from docx.shared import Inches, Pt
 from PIL import Image, ImageChops, ImageStat
 
-FONT = "Liberation Sans"
+FONT = "Arial"
 EXPECTED_TEXT = [
     "Personal Office Suite",
     "Word Engine DOCX round-trip fixture.",
