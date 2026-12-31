@@ -124,7 +124,8 @@ public static class PluginPackageDigest
                 throw new PluginPackageException("Plugin archive contains an excessive compression ratio.");
         }
 
-        if (!archive.Entries.Any(entry => string.Equals(entry.FullName, "manifest.json", StringComparison.Ordinal))\n            || !archive.Entries.Any(entry => string.Equals(entry.FullName, "signature.json", StringComparison.Ordinal)))
+        if (!archive.Entries.Any(entry => string.Equals(entry.FullName, "manifest.json", StringComparison.Ordinal))
+            || !archive.Entries.Any(entry => string.Equals(entry.FullName, "signature.json", StringComparison.Ordinal)))
             throw new PluginPackageException("Plugin package requires root manifest.json and signature.json entries.");
 
         return archive.Entries.ToArray();
