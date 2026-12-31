@@ -229,7 +229,7 @@ public sealed class ExcelCellStyleService
         CellFormats cellFormats,
         CellStyles cellStyles)
     {
-        if (!fonts.Elements<Font>().Any()) fonts.Append(new Font(new FontName { Val = "Calibri" }, new FontSize { Val = 11D }));
+        if (!fonts.Elements<Font>().Any()) fonts.Append(new Font(new FontSize { Val = 11D }, new FontName { Val = "Calibri" }));
         if (!fills.Elements<Fill>().Any())
         {
             fills.Append(new Fill(new PatternFill { PatternType = PatternValues.None }));
@@ -294,13 +294,15 @@ public sealed class ExcelCellStyleService
     {
         if (definition.FontName is null && definition.FontSizePoints is null && !definition.Bold && !definition.Italic
             && !definition.Underline && definition.FontColorArgb is null) return null;
+        // SpreadsheetML font properties are serialized in the order used by Excel:
+        // emphasis flags, size, color, then the font name and remaining descriptors.
         var font = new Font();
-        if (definition.FontName is not null) font.Append(new FontName { Val = definition.FontName });
         if (definition.Bold) font.Append(new Bold());
         if (definition.Italic) font.Append(new Italic());
-        if (definition.FontColorArgb is not null) font.Append(new Color { Rgb = NormalizeArgb(definition.FontColorArgb) });
-        if (definition.FontSizePoints is not null) font.Append(new FontSize { Val = definition.FontSizePoints.Value });
         if (definition.Underline) font.Append(new Underline { Val = UnderlineValues.Single });
+        if (definition.FontSizePoints is not null) font.Append(new FontSize { Val = definition.FontSizePoints.Value });
+        if (definition.FontColorArgb is not null) font.Append(new Color { Rgb = NormalizeArgb(definition.FontColorArgb) });
+        if (definition.FontName is not null) font.Append(new FontName { Val = definition.FontName });
         return font;
     }
 
