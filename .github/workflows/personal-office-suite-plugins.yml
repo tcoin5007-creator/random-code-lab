@@ -5,6 +5,7 @@ on:
     branches: ["pos/**"]
     paths:
       - "projects/personal-office-suite/src/PersonalOfficeSuite.Plugins/**"
+      - "projects/personal-office-suite/src/PersonalOfficeSuite.Plugins.Cli/**"
       - "projects/personal-office-suite/tests/PersonalOfficeSuite.Plugins.Tests/**"
       - ".github/workflows/personal-office-suite-plugins.yml"
   pull_request:
@@ -35,5 +36,16 @@ jobs:
           dotnet-version: "10.0.405"
       - name: Build plugin package manager and tests
         run: dotnet build tests/PersonalOfficeSuite.Plugins.Tests/PersonalOfficeSuite.Plugins.Tests.csproj --configuration Release
+      - name: Build plugin administration CLI
+        run: dotnet build src/PersonalOfficeSuite.Plugins.Cli/PersonalOfficeSuite.Plugins.Cli.csproj --configuration Release
+      - name: Verify plugin CLI help and stable usage error
+        shell: bash
+        run: |
+          dotnet run --project src/PersonalOfficeSuite.Plugins.Cli/PersonalOfficeSuite.Plugins.Cli.csproj --configuration Release --no-build -- help
+          set +e
+          dotnet run --project src/PersonalOfficeSuite.Plugins.Cli/PersonalOfficeSuite.Plugins.Cli.csproj --configuration Release --no-build -- unknown-command
+          status=$?
+          set -e
+          test "$status" -eq 2
       - name: Run signed package, security and lifecycle tests
         run: dotnet run --project tests/PersonalOfficeSuite.Plugins.Tests/PersonalOfficeSuite.Plugins.Tests.csproj --configuration Release --no-build
