@@ -11,6 +11,7 @@ on:
       - "projects/personal-office-suite/tests/PersonalOfficeSuite.Word.Tests/**"
       - "projects/personal-office-suite/tests/PersonalOfficeSuite.ContractChecks/**"
       - "projects/personal-office-suite/scripts/word_visual_regression.py"
+      - "projects/personal-office-suite/scripts/word_rich_render_smoke.py"
       - "projects/personal-office-suite/README.md"
       - "projects/personal-office-suite/.gitignore"
       - "projects/personal-office-suite/docs/product/word-engine-first-slice.md"
@@ -31,6 +32,7 @@ on:
       - "projects/personal-office-suite/tests/PersonalOfficeSuite.Word.Tests/**"
       - "projects/personal-office-suite/tests/PersonalOfficeSuite.ContractChecks/**"
       - "projects/personal-office-suite/scripts/word_visual_regression.py"
+      - "projects/personal-office-suite/scripts/word_rich_render_smoke.py"
       - "projects/personal-office-suite/README.md"
       - "projects/personal-office-suite/.gitignore"
       - "projects/personal-office-suite/docs/product/word-engine-first-slice.md"
@@ -115,6 +117,9 @@ jobs:
       - name: Run rendered visual regression
         run: python scripts/word_visual_regression.py --actual-docx artifacts/word/word-engine-visual-sample.docx --artifacts artifacts/word-visual
 
+      - name: Render rich document and verify PDF output
+        run: python scripts/word_rich_render_smoke.py --docx artifacts/word/word-engine-rich-sample.docx --artifacts artifacts/word-rich-visual
+
       - name: Upload DOCX and visual regression evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -123,5 +128,6 @@ jobs:
           path: |
             projects/personal-office-suite/artifacts/word
             projects/personal-office-suite/artifacts/word-visual
+            projects/personal-office-suite/artifacts/word-rich-visual
           if-no-files-found: warn
           retention-days: 14
