@@ -16,7 +16,7 @@
 - Serialize concurrent updates to one resource using an exclusive lock file; independent resources have independent locks.
 - Verify blob size and SHA-256 whenever an existing content-addressed blob is reused or a stored version is read.
 - Apply path/identifier/file-name/type validation, configurable blob/history/metadata limits and reparse-point checks.
-- Expose list-versions and read-specific-version operations; stored file bytes are not parsed or rewritten.
+- Expose validated resource-manifest inspection, list-versions and read-specific-version operations; stored file bytes are not parsed or rewritten.
 
 ## API semantics
 
