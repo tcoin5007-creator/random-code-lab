@@ -72,9 +72,9 @@ public sealed class ExcelFormulaEngine
         Func<string, ExcelValue> cellResolver)
     {
         ArgumentNullException.ThrowIfNull(cellResolver);
-        var expression = Parse(formula);
+        var parsed = Parse(formula);
         var context = new EvaluationContext(cellResolver, ResolveRange);
-        return expression.Evaluate(context).AsScalar();
+        return parsed.Expression.Evaluate(context).AsScalar();
     }
 
     public IReadOnlySet<string> GetDependencies(string formula) =>
