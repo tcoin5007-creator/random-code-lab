@@ -172,7 +172,7 @@ try
         "resources", "bad-manifest", "resource.json");
     var validMetadata = await File.ReadAllTextAsync(metadataPath);
     await File.WriteAllTextAsync(metadataPath, validMetadata.Replace(
-        "\"resourceType\": \"binary\"",
+        "\"resourceType\":\"binary\"",
         "\"resourceType\": null",
         StringComparison.Ordinal));
     await ExpectAsync<ResourceIntegrityException>(
