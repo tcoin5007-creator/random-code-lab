@@ -1,71 +1,46 @@
 # Random Code Lab
 
-A small, tested Python utility for generating random integers.
+A Python 3.10+ random integer generation project.
 
-## Features
+## V5 — Configurable CLI
 
-- Inclusive minimum and maximum bounds.
-- Optional seed for reproducible results.
-- Strict input validation (booleans are not accepted as integers).
-- Command-line interface.
-- Automated tests with pytest.
+Branch: `feature/v5-configurable-cli`
 
-## Requirements
+Includes all previous features:
+- Reproducible single and batch generation.
+- Unique sampling without replacement.
+- Cryptographically secure generation via `secrets`.
+- TXT, JSON and CSV output.
+- Validated JSON configuration and command-line overrides.
+- Optional output file.
 
-- Python 3.10+
-- No runtime third-party dependencies.
-
-## Usage
-
-Generate one random integer between 1 and 100:
+## CLI examples
 
 ```bash
-python random_number_generator.py
+python random_number_generator.py --count 6 --min 1 --max 49 --unique --format json
+python random_number_generator.py --count 20 --secure --format csv --output-file results.csv
+python random_number_generator.py --config config.json
 ```
 
-Choose custom bounds:
+Example `config.json`:
 
-```bash
-python random_number_generator.py --min 10 --max 500
+```json
+{
+  "min_value": 1,
+  "max_value": 49,
+  "count": 6,
+  "seed": 42,
+  "unique": true,
+  "secure": false,
+  "output_format": "json"
+}
 ```
 
-Use a seed to reproduce the same result:
+CLI arguments override corresponding configuration values. Unknown config keys are rejected. Secure mode and deterministic seed are mutually exclusive.
 
-```bash
-python random_number_generator.py --min 1 --max 6 --seed 42
-```
-
-Generate multiple values:
-
-```bash
-python random_number_generator.py --min 1 --max 49 --count 6
-```
-
-## Use as a module
-
-```python
-from random_number_generator import generate_random_number
-
-value = generate_random_number(1, 100, seed=42)
-print(value)
-```
-
-The function uses an isolated `random.Random` instance. Supplying a seed does not modify Python's global random state.
-
-## Run tests
+## Tests
 
 ```bash
 python -m pip install -r requirements-dev.txt
 python -m pytest -q
 ```
-
-## Input rules
-
-- `min_value` and `max_value` must be integers; booleans are rejected.
-- `min_value` must be less than or equal to `max_value`.
-- `seed` must be an integer or `None`.
-- CLI `count` must be a positive integer.
-
-## License
-
-This project is provided under the MIT License. See [LICENSE](LICENSE).
