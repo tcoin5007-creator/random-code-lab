@@ -90,7 +90,9 @@ public sealed class ExcelWorkbookStructureService
                 ?? throw new ExcelWorkbookException("Workbook has no worksheet collection.");
             var target = FindSheet(sheets, currentName);
             EnsureNameIsUnique(sheets.Where(sheet => !ReferenceEquals(sheet, target)), newName);
-            var targetPart = workbookPart.GetPartById(target.Id!.Value) as WorksheetPart
+            var targetRelationshipId = target.Id?.Value
+                ?? throw new ExcelWorkbookException("Worksheet relationship ID is missing.");
+            var targetPart = workbookPart.GetPartById(targetRelationshipId) as WorksheetPart
                 ?? throw new ExcelWorkbookException("Worksheet relationship is invalid.");
             EnsureNoFormulaReferences(workbookPart, currentName, targetPart, includeTargetSheet: true);
             target.Name = newName;
@@ -148,9 +150,8 @@ public sealed class ExcelWorkbookStructureService
             }
             else
             {
-                var visibleCount = sheets.Count(sheet =>
-                    sheet.State?.Value is not SheetStateValues.Hidden and not SheetStateValues.VeryHidden);
-                var wasVisible = target.State?.Value is not SheetStateValues.Hidden and not SheetStateValues.VeryHidden;
+                var visibleCount = sheets.Count(IsVisible);
+                var wasVisible = IsVisible(target);
                 if (visibleCount <= 1 && wasVisible)
                     throw new ExcelWorkbookException("A workbook must retain at least one visible worksheet.");
 
@@ -310,6 +311,12 @@ public sealed class ExcelWorkbookStructureService
             ?? throw new ExcelWorkbookException($"Worksheet '{name}' was not found.");
     }
 
+    private static bool IsVisible(Sheet sheet)
+    {
+        var state = sheet.State?.Value;
+        return state != SheetStateValues.Hidden && state != SheetStateValues.VeryHidden;
+    }
+
     private static void EnsureNameIsUnique(IEnumerable<Sheet> sheets, string name)
     {
         if (sheets.Any(sheet =>
@@ -384,7 +391,7 @@ public sealed class ExcelWorkbookStructureService
             .Select((sheet, index) => (sheet, index))
             .FirstOrDefault(item =>
                 item.index != hiddenIndex
-                && item.sheet.State?.Value is not SheetStateValues.Hidden and not SheetStateValues.VeryHidden);
+                && IsVisible(item.sheet));
 
         foreach (var view in workbook.BookViews?.Elements<WorkbookView>() ?? [])
             view.ActiveTab = (uint)nextVisible.index;
