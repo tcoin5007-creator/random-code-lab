@@ -190,6 +190,24 @@ try
         "ZIP entries exceeding the configured compression ratio must be rejected.");
     Console.WriteLine("PASS: excessive ZIP compression ratio is rejected.");
 
+    var duplicateEntryPath = Path.Combine(temporaryRoot, "duplicate-entry.docx");
+    File.Copy(samplePath, duplicateEntryPath);
+    using (var archive = ZipFile.Open(duplicateEntryPath, ZipArchiveMode.Update))
+    {
+        var duplicateEntry = archive.CreateEntry("word/document.xml");
+        using var duplicateStream = duplicateEntry.Open();
+        await duplicateStream.WriteAsync("<duplicate />"u8.ToArray());
+    }
+
+    var duplicateEntryHashBefore = HashFile(duplicateEntryPath);
+    ExpectWordException(
+        () => service.ReadParagraphs(duplicateEntryPath),
+        "A DOCX package with duplicate ZIP part names must be rejected.");
+    Require(
+        HashFile(duplicateEntryPath).SequenceEqual(duplicateEntryHashBefore),
+        "Rejecting duplicate ZIP entries must not modify source bytes.");
+    Console.WriteLine("PASS: duplicate ZIP part names are rejected.");
+
     Console.WriteLine($"VISUAL_SAMPLE={samplePath}");
     Console.WriteLine("PASS: Word Engine DOCX round-trip contract checks completed.");
 }
