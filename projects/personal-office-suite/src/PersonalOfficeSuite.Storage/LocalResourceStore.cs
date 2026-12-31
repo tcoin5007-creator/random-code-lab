@@ -197,6 +197,12 @@ public sealed class LocalResourceStore
                 .ConfigureAwait(false);
 
             var now = DateTimeOffset.UtcNow;
+            if (metadata is not null && now < metadata.ModifiedAtUtc)
+            {
+                // Keep version timestamps monotonic if the host clock moves backwards.
+                now = metadata.ModifiedAtUtc;
+            }
+
             var version = new StoredResourceVersion(
                 currentVersion + 1,
                 staged.Sha256,
@@ -539,13 +545,24 @@ public sealed class LocalResourceStore
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                return new FileStream(
+                EnsureNoReparsePointInPath(lockPath);
+                var handle = new FileStream(
                     lockPath,
                     FileMode.OpenOrCreate,
                     FileAccess.ReadWrite,
                     FileShare.None,
                     bufferSize: 1,
                     FileOptions.WriteThrough);
+                try
+                {
+                    EnsureNoReparsePointInPath(lockPath);
+                    return handle;
+                }
+                catch
+                {
+                    await handle.DisposeAsync().ConfigureAwait(false);
+                    throw;
+                }
             }
             catch (IOException)
             {
@@ -607,7 +624,8 @@ public sealed class LocalResourceStore
         }
 
         var separator = contentType.IndexOf('/');
-        return separator is > 0 and < (MaximumContentTypeLength - 1)
+        return separator > 0
+            && separator < contentType.Length - 1
             && separator == contentType.LastIndexOf('/')
             && contentType.All(character =>
                 char.IsAsciiLetterOrDigit(character)
@@ -639,7 +657,7 @@ public sealed class LocalResourceStore
         var relative = Path.GetRelativePath(root, fullPath);
         var current = root;
 
-        if (Directory.Exists(current) && (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+        if (IsReparsePoint(current))
         {
             throw new ResourceStoreException("Storage path must not traverse a symbolic link or reparse point.");
         }
@@ -649,11 +667,26 @@ public sealed class LocalResourceStore
             StringSplitOptions.RemoveEmptyEntries))
         {
             current = Path.Combine(current, segment);
-            if ((File.Exists(current) || Directory.Exists(current))
-                && (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+            if (IsReparsePoint(current))
             {
                 throw new ResourceStoreException("Storage path must not traverse a symbolic link or reparse point.");
             }
+        }
+    }
+
+    private static bool IsReparsePoint(string path)
+    {
+        try
+        {
+            return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+        }
+        catch (FileNotFoundException)
+        {
+            return false;
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return false;
         }
     }
 
