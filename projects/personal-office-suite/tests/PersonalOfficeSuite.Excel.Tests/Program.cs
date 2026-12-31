@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using PersonalOfficeSuite.Excel;
 
 static void Require(bool condition, string message)
@@ -123,6 +124,36 @@ try
     Require(
         engine.Calculate("=NOT_A_SUPPORTED_FUNCTION(1)", _ => ExcelValue.Blank).ErrorCode == "#NAME?",
         "Unknown formula functions must return the explicit #NAME? error.");
+
+    var traversalPath = Path.Combine(root, "traversal.xlsx");
+    File.Copy(path, traversalPath);
+    using (var archive = ZipFile.Open(traversalPath, ZipArchiveMode.Update))
+    {
+        var entry = archive.CreateEntry("../outside.txt");
+        using var stream = entry.Open();
+        await stream.WriteAsync("unsafe"u8.ToArray());
+    }
+    ExpectExcelException(() => service.Validate(traversalPath), "XLSX ZIP path traversal must be rejected.");
+
+    var compressionPath = Path.Combine(root, "compression-ratio.xlsx");
+    File.Copy(path, compressionPath);
+    using (var archive = ZipFile.Open(compressionPath, ZipArchiveMode.Update))
+    {
+        var entry = archive.CreateEntry("xl/high-ratio.bin", CompressionLevel.Optimal);
+        using var stream = entry.Open();
+        await stream.WriteAsync(new byte[128 * 1024]);
+    }
+    ExpectExcelException(() => service.Validate(compressionPath), "Excessive XLSX ZIP compression ratios must be rejected.");
+
+    var macroPath = Path.Combine(root, "macro-renamed.xlsx");
+    File.Copy(path, macroPath);
+    using (var archive = ZipFile.Open(macroPath, ZipArchiveMode.Update))
+    {
+        var entry = archive.CreateEntry("xl/vbaProject.bin");
+        using var stream = entry.Open();
+        await stream.WriteAsync("macro"u8.ToArray());
+    }
+    ExpectExcelException(() => service.Validate(macroPath), "VBA project parts must be rejected even when the file uses an .xlsx extension.");
 
     ExpectExcelException(() => service.SetFormula(path, "Data", "XFE1", "1+1"), "Columns beyond XFD must be rejected.");
     ExpectExcelException(() => service.SetText(path, "Data", "A0", "invalid"), "Row zero must be rejected.");
