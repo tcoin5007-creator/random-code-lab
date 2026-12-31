@@ -702,7 +702,17 @@ public sealed class WordRichDocumentService
         var settings = settingsPart.Settings ??= new Settings();
         if (settings.GetFirstChild<TrackRevisions>() is null)
         {
-            settings.Append(new TrackRevisions());
+            var updateFields = settings.GetFirstChild<UpdateFieldsOnOpen>();
+            var trackRevisions = new TrackRevisions();
+            if (updateFields is null)
+            {
+                settings.Append(trackRevisions);
+            }
+            else
+            {
+                // TrackRevisions precedes UpdateFieldsOnOpen in the CT_Settings sequence.
+                settings.InsertBefore(trackRevisions, updateFields);
+            }
         }
         settings.Save();
     }
