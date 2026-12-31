@@ -69,3 +69,10 @@ python -m pytest -q
 ## License
 
 This project is provided under the MIT License. See [LICENSE](LICENSE).
+
+
+## V2 — Unique sampling
+
+Branch: `feature/v2-unique-sampling`
+
+Includes V1 and adds `sample_unique_numbers`, which samples without replacement and rejects requests larger than the available range.
