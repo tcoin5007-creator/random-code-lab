@@ -8,7 +8,7 @@ namespace PersonalOfficeSuite.Core;
 public static class EngineRegistry
 {
     private static readonly IReadOnlyList<EngineDescriptor> Engines =
-        Array.AsReadOnly(
+        Array.AsReadOnly<EngineDescriptor>(
         [
             new("word", "Word Engine", "planned", "0.1", "Document authoring and layout."),
             new("excel", "Excel Engine", "planned", "0.1", "Workbooks, calculation and data analysis."),
