@@ -325,6 +325,121 @@ try
         HashFile(stylePath).SequenceEqual(beforeInvalidStyle),
         "Rejected style operations must leave the original workbook unchanged.");
     Console.WriteLine("PASS: cell style/number format deduplication, range formatting and invalid-style atomicity.");
+
+    var validationPath = Path.Combine(root, "data-validation.xlsx");
+    service.Create(validationPath, "Input");
+    service.SetNumber(validationPath, "Input", "A1", 50);
+    var validationService = new ExcelDataValidationService();
+    validationService.SetValidation(
+        validationPath,
+        "Input",
+        "B2:B20",
+        new ExcelDataValidationDefinition(
+            ExcelDataValidationType.List,
+            "\\"Open,Closed,Pending\\"",
+            AllowBlank: false,
+            ShowErrorMessage: true,
+            ErrorTitle: "Invalid status",
+            ErrorMessage: "Choose a listed status.",
+            ErrorStyle: ExcelDataValidationErrorStyle.Stop,
+            ShowInputMessage: true,
+            InputTitle: "Status",
+            InputMessage: "Select the current processing status."));
+    validationService.SetValidation(
+        validationPath,
+        "Input",
+        "C2:C20",
+        new ExcelDataValidationDefinition(
+            ExcelDataValidationType.Decimal,
+            "0",
+            "100",
+            Operator: ExcelDataValidationOperator.Between,
+            AllowBlank: true,
+            ErrorTitle: "Out of range",
+            ErrorMessage: "Enter a value from 0 to 100."));
+
+    validationService.SetValidation(
+        validationPath,
+        "Input",
+        "D2:D20",
+        new ExcelDataValidationDefinition(
+            ExcelDataValidationType.Custom,
+            "LEN(D2)<=10"));
+
+    var validationRules = validationService.ListValidations(validationPath, "Input");
+    Require(validationRules.Count == 3, "Three separate data validation rules must be stored.");
+    var listRule = validationRules.Single(rule => rule.Range == "B2:B20");
+    Require(listRule.Type == "List", "List validation type must persist.");
+    Require(listRule.AllowBlank == false, "AllowBlank=false must persist.");
+    Require(listRule.ErrorTitle == "Invalid status", "Data validation error title must persist.");
+    Require(listRule.ErrorMessage == "Choose a listed status.", "Data validation error message must persist.");
+
+    var decimalRule = validationRules.Single(rule => rule.Range == "C2:C20");
+    Require(decimalRule.Type == "Decimal", "Decimal validation type must persist.");
+    Require(decimalRule.Operator == "Between", "Between operator must persist.");
+    Require(decimalRule.Formula1 == "0" && decimalRule.Formula2 == "100",
+        "Both numeric bounds must persist in SpreadsheetML.");
+
+    var customRule = validationRules.Single(rule => rule.Range == "D2:D20");
+    Require(customRule.Type == "Custom", "Custom formula validation must persist.");
+    Require(customRule.Formula1 == "LEN(D2)<=10", "Custom validation formula must persist without a leading equals sign.");
+
+    var validationBeforeRejectedOverlap = HashFile(validationPath);
+    ExpectExcelException(
+        () => validationService.SetValidation(
+            validationPath,
+            "Input",
+            "B10:B30",
+            new ExcelDataValidationDefinition(ExcelDataValidationType.List, "\\"Y,N\\"")),
+        "Overlapping validation ranges must be rejected.");
+    Require(
+        HashFile(validationPath).SequenceEqual(validationBeforeRejectedOverlap),
+        "Rejected overlapping validation must leave source bytes unchanged.");
+
+    ExpectExcelException(
+        () => validationService.SetValidation(
+            validationPath,
+            "Input",
+            "E2:E20",
+            new ExcelDataValidationDefinition(
+                ExcelDataValidationType.Decimal,
+                "1",
+                Operator: ExcelDataValidationOperator.Between)),
+        "Between validation requires Formula2.");
+    ExpectExcelException(
+        () => validationService.SetValidation(
+            validationPath,
+            "Input",
+            "F2:F20",
+            new ExcelDataValidationDefinition(ExcelDataValidationType.Custom, "")),
+        "Validation formula cannot be empty.");
+    ExpectExcelException(
+        () => validationService.SetValidation(
+            validationPath,
+            "Input",
+            "G2:G200000",
+            new ExcelDataValidationDefinition(ExcelDataValidationType.List, "\\"A,B\\"")),
+        "Data validation ranges must respect the 100,000-cell operation limit.");
+    ExpectExcelException(
+        () => validationService.SetValidation(
+            validationPath,
+            "Input",
+            "H2:H20",
+            new ExcelDataValidationDefinition(
+                ExcelDataValidationType.List,
+                "\\"A,B\\"",
+                ErrorMessage: new string('X', 226))),
+        "Data validation error messages must respect Excel's 225-character limit.");
+
+    var removedValidations = validationService.RemoveValidation(validationPath, "Input", "B2:B20");
+    Require(removedValidations == 1, "Removing a validation range must report the removed rule count.");
+    Require(
+        validationService.ListValidations(validationPath, "Input").All(rule => rule.Range != "B2:B20"),
+        "Removed validation rule must not remain in the worksheet.");
+    Require(service.Validate(validationPath).Count == 0,
+        "Workbook containing list, decimal and custom data validations must pass OpenXmlValidator.");
+    Console.WriteLine("PASS: list/decimal/custom validation, prompts, overlap protection, limits and removal.");
+
 }
 finally
 {
