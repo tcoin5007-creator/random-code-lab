@@ -1665,12 +1665,12 @@ public sealed class WordRichDocumentService
         }
 
         var runProperties = new RunProperties(
-            new RunFonts { Ascii = fontFamily, HighAnsi = fontFamily },
-            new FontSize { Val = fontSizeHalfPoints.ToString(CultureInfo.InvariantCulture) },
-            new Color { Val = color });
+            new RunFonts { Ascii = fontFamily, HighAnsi = fontFamily });
 
         if (bold) runProperties.Append(new Bold());
         if (italic) runProperties.Append(new Italic());
+        runProperties.Append(new Color { Val = color });
+        runProperties.Append(new FontSize { Val = fontSizeHalfPoints.ToString(CultureInfo.InvariantCulture) });
 
         var paragraphProperties = new ParagraphProperties(
             new SpacingBetweenLines
@@ -1681,8 +1681,8 @@ public sealed class WordRichDocumentService
 
         if (outlineLevel.HasValue)
         {
-            paragraphProperties.Append(new OutlineLevel { Val = outlineLevel.Value });
             paragraphProperties.Append(new KeepNext());
+            paragraphProperties.Append(new OutlineLevel { Val = outlineLevel.Value });
         }
 
         styles.Append(new Style(
