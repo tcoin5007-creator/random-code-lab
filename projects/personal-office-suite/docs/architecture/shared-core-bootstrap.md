@@ -16,7 +16,7 @@ The initial executable slice introduces:
 
 The six engines are registered as `planned`. The registry is a discovery contract only; it does not contain Word, Excel, PowerPoint, Outlook, OneNote or Access functionality.
 
-The API currently has no authentication, persistence, file upload, document processing, mailbox connection, plugin loading or cron execution. These must not be exposed to an untrusted network until their security and authorization layers are implemented.
+The Word Engine now has a separate DOCX library and local CLI, but this API host still does not expose document upload or editing endpoints. Word is reported as `partial`; Excel, PowerPoint, Outlook, OneNote and Access remain `planned`. The API currently has no authentication, persistence, file upload, mailbox connection, plugin loading or cron execution. These must not be exposed to an untrusted network until their security and authorization layers are implemented.
 
 ## Endpoints
 
