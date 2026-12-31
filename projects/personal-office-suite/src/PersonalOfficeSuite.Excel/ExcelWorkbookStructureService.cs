@@ -235,12 +235,7 @@ public sealed class ExcelWorkbookStructureService
                     name,
                     sheet.SheetId?.Value ?? 0U,
                     index,
-                    sheet.State?.Value switch
-                    {
-                        SheetStateValues.Hidden => "Hidden",
-                        SheetStateValues.VeryHidden => "VeryHidden",
-                        _ => "Visible"
-                    },
+                    NormalizeVisibilityState(sheet.State?.Value.ToString()),
                     part.Worksheet?.SheetDimension?.Reference?.Value);
             }).ToArray();
         }
@@ -346,6 +341,15 @@ public sealed class ExcelWorkbookStructureService
 
         if (!views.Elements<WorkbookView>().Any())
             views.Append(new WorkbookView { ActiveTab = 0U, FirstSheet = 0U });
+    }
+
+    private static string NormalizeVisibilityState(string? state)
+    {
+        if (string.Equals(state, "hidden", StringComparison.OrdinalIgnoreCase))
+            return "Hidden";
+        if (string.Equals(state, "veryHidden", StringComparison.OrdinalIgnoreCase))
+            return "VeryHidden";
+        return "Visible";
     }
 
     private static bool IsVisible(Sheet sheet)
