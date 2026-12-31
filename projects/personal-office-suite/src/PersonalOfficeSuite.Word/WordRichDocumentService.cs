@@ -410,6 +410,8 @@ public sealed class WordRichDocumentService
                 mainPart.ImageParts.Count(),
                 mainPart.HeaderParts.Count(),
                 mainPart.FooterParts.Count(),
+                mainDocument.Descendants<InsertedRun>().Count(),
+                mainDocument.Descendants<DeletedRun>().Count(),
                 mainDocument.Descendants<FieldCode>().Any(field =>
                     field.Text.Contains("TOC", StringComparison.OrdinalIgnoreCase)));
         }
