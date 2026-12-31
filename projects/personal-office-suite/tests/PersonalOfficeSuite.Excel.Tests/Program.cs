@@ -1,4 +1,7 @@
 using System.IO.Compression;
+using DocumentFormat.OpenXml;
+using DocumentFormat.OpenXml.Packaging;
+using DocumentFormat.OpenXml.Spreadsheet;
 using PersonalOfficeSuite.Excel;
 
 static void Require(bool condition, string message)
@@ -38,6 +41,87 @@ try
     Require(cells.Single(cell => cell.Reference == "C1").Value == "1", "Boolean values must round-trip.");
     Require(cells.Single(cell => cell.Reference == "D1").Formula == "B1*2", "Formula text must be stored and round-trip.");
     Require(service.Validate(path).Count == 0, "Workbook must pass OpenXmlValidator.");
+
+    var sharedStringPath = Path.Combine(root, "shared-strings.xlsx");
+    service.Create(sharedStringPath, "Imported");
+    using (var document = SpreadsheetDocument.Open(sharedStringPath, true))
+    {
+        var workbookPart = document.WorkbookPart
+            ?? throw new InvalidOperationException("Workbook part is missing from the shared-string fixture.");
+        var sharedPart = workbookPart.AddNewPart<SharedStringTablePart>();
+        sharedPart.SharedStringTable = new SharedStringTable(
+            new SharedStringItem(new Text("Shared text")),
+            new SharedStringItem(
+                new Run(new Text("Rich ")),
+                new Run(new Text("text"))));
+        sharedPart.SharedStringTable.Save();
+
+        var sheet = workbookPart.Workbook.Sheets!.Elements<Sheet>().Single();
+        var worksheetPart = (WorksheetPart)workbookPart.GetPartById(sheet.Id!);
+        var sheetData = worksheetPart.Worksheet!.GetFirstChild<SheetData>()!;
+        var row = new Row { RowIndex = 1U };
+        row.Append(
+            new Cell
+            {
+                CellReference = "A1",
+                DataType = CellValues.SharedString,
+                CellValue = new CellValue("0")
+            },
+            new Cell
+            {
+                CellReference = "A2",
+                DataType = CellValues.SharedString,
+                CellValue = new CellValue("1")
+            },
+            new Cell
+            {
+                CellReference = "A3",
+                DataType = CellValues.SharedString,
+                CellValue = new CellValue("99")
+            },
+            new Cell
+            {
+                CellReference = "A4",
+                DataType = CellValues.SharedString,
+                CellValue = new CellValue("not-an-index")
+            },
+            new Cell
+            {
+                CellReference = "A5",
+                DataType = CellValues.Date,
+                CellValue = new CellValue("2026-12-31T00:00:00Z")
+            },
+            new Cell
+            {
+                CellReference = "B1",
+                CellFormula = new CellFormula("A1&\"!\"")
+            });
+        sheetData.Append(row);
+        worksheetPart.Worksheet.Save();
+    }
+
+    var importedCells = service.ReadCells(sharedStringPath, "Imported");
+    Require(
+        importedCells.Single(cell => cell.Reference == "A1").Value == "Shared text",
+        "Shared-string cells must resolve to their actual text rather than exposing the table index.");
+    Require(
+        importedCells.Single(cell => cell.Reference == "A2").Value == "Rich text",
+        "Rich shared-string runs must be concatenated in order when read.");
+    Require(
+        importedCells.Single(cell => cell.Reference == "A3").Value == "#REF!",
+        "A shared-string index outside the string table must be reported as #REF!.");
+    Require(
+        importedCells.Single(cell => cell.Reference == "A4").Value == "#VALUE!",
+        "A malformed shared-string index must be reported as #VALUE!.");
+    Require(
+        importedCells.Single(cell => cell.Reference == "A5").Value == "2026-12-31T00:00:00Z",
+        "ISO 8601 SpreadsheetML date cells must be preserved as text until date serial semantics are implemented.");
+    var sharedRecalculation = service.RecalculateWorksheet(sharedStringPath, "Imported");
+    Require(sharedRecalculation.FormulaCount == 1, "The shared-string fixture should contain one formula.");
+    var afterSharedRecalculation = service.ReadCells(sharedStringPath, "Imported");
+    Require(
+        afterSharedRecalculation.Single(cell => cell.Reference == "B1").Value == "Shared text!",
+        "Formula evaluation and cached-result reading must work when the precedent is a shared string.");
 
     service.SetFormula(path, "Data", "D2", "=B1*3");
     var summary = service.RecalculateWorksheet(path, "Data");
