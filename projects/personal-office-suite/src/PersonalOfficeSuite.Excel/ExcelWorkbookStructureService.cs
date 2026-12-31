@@ -214,6 +214,7 @@ public sealed class ExcelWorkbookStructureService
     public IReadOnlyList<ExcelWorksheetInfo> ListWorksheets(string workbookPath)
     {
         var fullPath = NormalizeExisting(workbookPath);
+        ValidateExistingPackage(fullPath);
         try
         {
             using var document = SpreadsheetDocument.Open(
