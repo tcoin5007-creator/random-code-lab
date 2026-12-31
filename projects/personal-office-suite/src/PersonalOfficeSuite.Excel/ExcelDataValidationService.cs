@@ -186,8 +186,8 @@ public sealed class ExcelDataValidationService
             var worksheet = worksheetPart.Worksheet ?? throw new ExcelWorkbookException("Worksheet XML is missing.");
             return worksheet.Elements<DataValidations>().FirstOrDefault()?.Elements<DataValidation>().Select(validation => new ExcelDataValidationSnapshot(
                 validation.SequenceOfReferences?.InnerText ?? string.Empty,
-                validation.Type?.Value.ToString() ?? "None",
-                validation.Operator?.Value.ToString(),
+                NormalizeToken(validation.Type?.InnerText) ?? "None",
+                NormalizeToken(validation.Operator?.InnerText),
                 validation.Formula1?.Text ?? string.Empty,
                 validation.Formula2?.Text,
                 validation.AllowBlank?.Value ?? false,
@@ -239,6 +239,12 @@ public sealed class ExcelDataValidationService
         if (formula.Any(char.IsControl)) throw new ExcelWorkbookException("Data validation formula contains control characters.");
         var normalized = formula.Trim();
         return normalized.StartsWith("=", StringComparison.Ordinal) ? normalized[1..] : normalized;
+    }
+
+    private static string? NormalizeToken(string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return value;
+        return char.ToUpperInvariant(value[0]) + value[1..];
     }
 
     private static DataValidationValues MapType(ExcelDataValidationType type) => type switch
