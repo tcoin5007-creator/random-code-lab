@@ -580,10 +580,10 @@ public sealed class WordRichDocumentService
             var relationshipId = mainPart.GetIdOfPart(imagePart);
             var cx = checked((long)Math.Round(widthInches * 914400, MidpointRounding.AwayFromZero));
             var cy = checked((long)Math.Round(heightInches * 914400, MidpointRounding.AwayFromZero));
-            var drawingId = (uint)(mainPart.Document.Descendants<DW.DocProperties>()
-                .Select(item => (uint?)item.Id?.Value)
+            var drawingId = mainPart.Document.Descendants<DW.DocProperties>()
+                .Select(item => item.Id?.Value ?? 0U)
                 .DefaultIfEmpty(0U)
-                .Max() + 1U);
+                .Max() + 1U;
 
             var picture = new PIC.Picture(
                 new PIC.NonVisualPictureProperties(
@@ -662,58 +662,44 @@ public sealed class WordRichDocumentService
             {
                 var part = mainPart.EndnotesPart ?? mainPart.AddNewPart<EndnotesPart>();
                 var endnotes = part.Endnotes ??= new Endnotes();
-                if (!endnotes.Elements<Endnote>().Any(note => note.Id?.Value == -1))
-                {
-                    endnotes.Append(new Endnote
-                    {
-                        Type = FootnoteEndnoteValues.Separator,
-                        Id = -1
-                    });
-                    endnotes.Append(new Endnote
-                    {
-                        Type = FootnoteEndnoteValues.ContinuationSeparator,
-                        Id = 0
-                    });
-                }
+                EnsureEndnoteSeparators(endnotes);
 
                 var id = NextNoteId(endnotes.Elements<Endnote>().Select(note => note.Id?.Value ?? 0));
                 endnotes.Append(new Endnote(
                     new Paragraph(
                         new ParagraphProperties(new ParagraphStyleId { Val = "FootnoteText" }),
+                        new Run(
+                            new RunProperties(new RunStyle { Val = "EndnoteReference" }),
+                            new EndnoteReferenceMark()),
                         new Run(new Text(noteText) { Space = SpaceProcessingModeValues.Preserve })))
                 {
                     Id = id
                 });
-                paragraph.Append(new Run(new EndnoteReference { Id = id }));
+                paragraph.Append(new Run(
+                    new RunProperties(new RunStyle { Val = "EndnoteReference" }),
+                    new EndnoteReference { Id = id }));
                 endnotes.Save();
             }
             else
             {
                 var part = mainPart.FootnotesPart ?? mainPart.AddNewPart<FootnotesPart>();
                 var footnotes = part.Footnotes ??= new Footnotes();
-                if (!footnotes.Elements<Footnote>().Any(note => note.Id?.Value == -1))
-                {
-                    footnotes.Append(new Footnote
-                    {
-                        Type = FootnoteEndnoteValues.Separator,
-                        Id = -1
-                    });
-                    footnotes.Append(new Footnote
-                    {
-                        Type = FootnoteEndnoteValues.ContinuationSeparator,
-                        Id = 0
-                    });
-                }
+                EnsureFootnoteSeparators(footnotes);
 
                 var id = NextNoteId(footnotes.Elements<Footnote>().Select(note => note.Id?.Value ?? 0));
                 footnotes.Append(new Footnote(
                     new Paragraph(
                         new ParagraphProperties(new ParagraphStyleId { Val = "FootnoteText" }),
+                        new Run(
+                            new RunProperties(new RunStyle { Val = "FootnoteReference" }),
+                            new FootnoteReferenceMark()),
                         new Run(new Text(noteText) { Space = SpaceProcessingModeValues.Preserve })))
                 {
                     Id = id
                 });
-                paragraph.Append(new Run(new FootnoteReference { Id = id }));
+                paragraph.Append(new Run(
+                    new RunProperties(new RunStyle { Val = "FootnoteReference" }),
+                    new FootnoteReference { Id = id }));
                 footnotes.Save();
             }
 
@@ -1249,6 +1235,8 @@ public sealed class WordRichDocumentService
         AddParagraphStyle(styles, "Code", "Code", 20, "333333", bold: false, before: 80, after: 80, fontFamily: "Consolas");
         AddParagraphStyle(styles, "TOCHeading", "Table of Contents", 28, "1F4E78", bold: true, before: 160, after: 120);
         AddParagraphStyle(styles, "FootnoteText", "Footnote Text", 18, "404040", bold: false, before: 0, after: 0);
+        AddCharacterStyle(styles, "FootnoteReference", "Footnote Reference");
+        AddCharacterStyle(styles, "EndnoteReference", "Endnote Reference");
 
         styles.Save();
     }
@@ -1269,6 +1257,20 @@ public sealed class WordRichDocumentService
             Type = StyleValues.Paragraph,
             StyleId = "Normal",
             Default = true
+        });
+    }
+
+    private static void AddCharacterStyle(Styles styles, string id, string name)
+    {
+        if (styles.Elements<Style>().Any(style => style.StyleId?.Value == id))
+        {
+            return;
+        }
+
+        styles.Append(new Style(new StyleName { Val = name })
+        {
+            Type = StyleValues.Character,
+            StyleId = id
         });
     }
 
@@ -1342,6 +1344,52 @@ public sealed class WordRichDocumentService
         properties.Creator = definition.Metadata.Author;
         properties.Keywords = definition.Metadata.Keywords;
         properties.Description = definition.Metadata.Description;
+    }
+
+    private static void EnsureFootnoteSeparators(Footnotes footnotes)
+    {
+        if (!footnotes.Elements<Footnote>().Any(note => note.Id?.Value == 0))
+        {
+            footnotes.Append(new Footnote(
+                new Paragraph(new Run(new Separator())))
+            {
+                Type = FootnoteEndnoteValues.Separator,
+                Id = 0
+            });
+        }
+
+        if (!footnotes.Elements<Footnote>().Any(note => note.Id?.Value == 1))
+        {
+            footnotes.Append(new Footnote(
+                new Paragraph(new Run(new ContinuationSeparator())))
+            {
+                Type = FootnoteEndnoteValues.ContinuationSeparator,
+                Id = 1
+            });
+        }
+    }
+
+    private static void EnsureEndnoteSeparators(Endnotes endnotes)
+    {
+        if (!endnotes.Elements<Endnote>().Any(note => note.Id?.Value == 0))
+        {
+            endnotes.Append(new Endnote(
+                new Paragraph(new Run(new Separator())))
+            {
+                Type = FootnoteEndnoteValues.Separator,
+                Id = 0
+            });
+        }
+
+        if (!endnotes.Elements<Endnote>().Any(note => note.Id?.Value == 1))
+        {
+            endnotes.Append(new Endnote(
+                new Paragraph(new Run(new ContinuationSeparator())))
+            {
+                Type = FootnoteEndnoteValues.ContinuationSeparator,
+                Id = 1
+            });
+        }
     }
 
     private static int NextCommentId(Comments comments)
