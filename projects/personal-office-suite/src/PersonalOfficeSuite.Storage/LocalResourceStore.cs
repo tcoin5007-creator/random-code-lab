@@ -298,6 +298,7 @@ public sealed class LocalResourceStore
         Stream content,
         CancellationToken cancellationToken)
     {
+        EnsureNoReparsePointInPath(stagingRoot);
         var path = Path.Combine(stagingRoot, Guid.NewGuid().ToString("N") + ".staging");
         try
         {
@@ -405,17 +406,21 @@ public sealed class LocalResourceStore
         string resourceId,
         CancellationToken cancellationToken)
     {
-        var info = new FileInfo(metadataPath);
-        if (info.Length is <= 0 || info.Length > options.MaximumMetadataBytes)
-        {
-            throw new ResourceIntegrityException("Resource metadata is empty or exceeds its configured size limit.");
-        }
-
         try
         {
             await using var stream = new FileStream(
-                metadataPath, FileMode.Open, FileAccess.Read, FileShare.Read,
-                16 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
+                metadataPath,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read | FileShare.Delete,
+                16 * 1024,
+                FileOptions.Asynchronous | FileOptions.SequentialScan);
+
+            if (stream.Length is <= 0 || stream.Length > options.MaximumMetadataBytes)
+            {
+                throw new ResourceIntegrityException("Resource metadata is empty or exceeds its configured size limit.");
+            }
+
             var metadata = await JsonSerializer.DeserializeAsync<StoredResourceMetadata>(
                 stream, JsonOptions, cancellationToken).ConfigureAwait(false)
                 ?? throw new ResourceIntegrityException("Resource metadata contains no document.");
@@ -440,34 +445,51 @@ public sealed class LocalResourceStore
         string workspaceId,
         string resourceId)
     {
-        if (!string.Equals(metadata.WorkspaceId, workspaceId, StringComparison.Ordinal)
+        if (metadata is null
+            || !string.Equals(metadata.WorkspaceId, workspaceId, StringComparison.Ordinal)
             || !string.Equals(metadata.ResourceId, resourceId, StringComparison.Ordinal)
+            || metadata.ResourceType is null
             || !IdentifierRegex.IsMatch(metadata.ResourceType)
             || metadata.Versions is null
             || metadata.Versions.Count is < 1
                 || metadata.Versions.Count > options.MaximumVersionsPerResource
-            || metadata.CurrentVersion != metadata.Versions.Count)
+            || metadata.CurrentVersion != metadata.Versions.Count
+            || metadata.CreatedAtUtc == default
+            || metadata.ModifiedAtUtc < metadata.CreatedAtUtc)
         {
             throw new ResourceIntegrityException("Resource metadata identity or version sequence is invalid.");
         }
 
         var idempotencyKeys = new HashSet<string>(StringComparer.Ordinal);
+        DateTimeOffset previousCreatedAt = DateTimeOffset.MinValue;
         for (var index = 0; index < metadata.Versions.Count; index++)
         {
             var item = metadata.Versions[index];
-            if (item.Version != index + 1
+            if (item is null
+                || item.Version != index + 1
                 || item.ByteLength < 0
                 || item.ByteLength > options.MaximumBlobBytes
                 || !IsSha256(item.BlobSha256)
                 || !IsValidFileName(item.FileName)
                 || !IsValidContentType(item.ContentType)
+                || item.CreatedBy is null
                 || !IdentifierRegex.IsMatch(item.CreatedBy)
+                || item.CreatedAtUtc == default
+                || item.CreatedAtUtc < previousCreatedAt
                 || (item.IdempotencyKey is not null
                     && (!IdempotencyRegex.IsMatch(item.IdempotencyKey)
                         || !idempotencyKeys.Add(item.IdempotencyKey))))
             {
                 throw new ResourceIntegrityException("Resource version metadata failed its integrity checks.");
             }
+
+            previousCreatedAt = item.CreatedAtUtc;
+        }
+
+        if (metadata.CreatedAtUtc != metadata.Versions[0].CreatedAtUtc
+            || metadata.ModifiedAtUtc != metadata.Versions[^1].CreatedAtUtc)
+        {
+            throw new ResourceIntegrityException("Resource metadata timestamps do not match its version history.");
         }
     }
 
@@ -560,7 +582,7 @@ public sealed class LocalResourceStore
         }
     }
 
-    private static bool IsValidFileName(string fileName) =>
+    private static bool IsValidFileName(string? fileName) =>
         !string.IsNullOrWhiteSpace(fileName)
         && fileName.Length <= MaximumFileNameLength
         && fileName is not "." and not ".."
@@ -577,7 +599,7 @@ public sealed class LocalResourceStore
         }
     }
 
-    private static bool IsValidContentType(string contentType)
+    private static bool IsValidContentType(string? contentType)
     {
         if (string.IsNullOrWhiteSpace(contentType) || contentType.Length > MaximumContentTypeLength)
         {
@@ -592,8 +614,8 @@ public sealed class LocalResourceStore
                 || character is '/' or '!' or '#' or '$' or '&' or '^' or '_' or '.' or '+' or '-');
     }
 
-    private static bool IsSha256(string value) =>
-        value.Length == 64
+    private static bool IsSha256(string? value) =>
+        value is { Length: 64 }
         && value.All(character =>
             character is >= '0' and <= '9'
             or >= 'a' and <= 'f');
