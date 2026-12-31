@@ -190,6 +190,22 @@ try
         "ZIP entries exceeding the configured compression ratio must be rejected.");
     Console.WriteLine("PASS: excessive ZIP compression ratio is rejected.");
 
+    var macroEnabledRenamedPath = Path.Combine(temporaryRoot, "macro-enabled-renamed.docx");
+    using (var macroDocument = WordprocessingDocument.Create(
+        macroEnabledRenamedPath,
+        WordprocessingDocumentType.MacroEnabledDocument))
+    {
+        var macroMainPart = macroDocument.AddMainDocumentPart();
+        macroMainPart.Document = new Document(
+            new Body(new Paragraph(new Run(new Text("Macro-enabled fixture")))));
+        macroMainPart.Document.Save();
+    }
+
+    ExpectWordException(
+        () => service.ReadParagraphs(macroEnabledRenamedPath),
+        "A macro-enabled Word package must be rejected even when its extension is renamed to .docx.");
+    Console.WriteLine("PASS: macro-enabled package is rejected despite a .docx filename.");
+
     var duplicateEntryPath = Path.Combine(temporaryRoot, "duplicate-entry.docx");
     File.Copy(samplePath, duplicateEntryPath);
     using (var archive = ZipFile.Open(duplicateEntryPath, ZipArchiveMode.Update))
