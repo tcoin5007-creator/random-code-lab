@@ -324,3 +324,18 @@ Acceptance coverage includes SQL-injection-looking data preserved as a parameter
 Compatibility boundary: the service supports only its own SQLite-backed .posdb container. It does not parse or write .accdb/.mdb, ACE/Jet metadata, Access SQL, saved queries, composite keys, forms, reports, macros, ODBC, multi-user hosting or the Access UI. Microsoft.Data.Sqlite transactions follow SQLite semantics and do not imply Access parity.
 
 The Access engine remains PARTIAL; do not mark ACC-001/ACC-002/ACC-003 fully complete based on this bounded subfeature.
+
+## OneNote Engine implementation snapshot — first native .posnote notebook slice
+
+PR #27 introduces an independently designed ZIP/JSON notebook format. This is not Microsoft OneNote .one/.onepkg compatibility and does not complete any full OneNote capability group.
+
+| Feature ID | Implemented subset | Status | Evidence boundary |
+|---|---|---|---|
+| ONE-001 | Create and inspect a notebook with named sections, stable page IDs, ordered pages and a versioned package manifest | IMPLEMENTED — exact-head verification pending | OneNoteNotebookService.Create/Inspect; .posnote package validation |
+| ONE-002 | Page content model with Heading, Text and ToDo blocks; mutate ToDo state; append/remove pages; retain one page | IMPLEMENTED — exact-head verification pending | OneNoteNotebookService.AppendPage/SetTodoChecked/RemovePage; executable acceptance tests |
+| ONE-003 | Attach bounded binary payloads to pages, persist MIME/name/length/SHA-256 metadata and read attachment bytes back | IMPLEMENTED — exact-head verification pending | Attachment round-trip and SHA-256/length validation |
+| ONE-010 | Native .posnote create/open/inspect/edit lifecycle only | PARTIAL | No .one/.onepkg or PDF/HTML export/import; no third-party OneNote package preservation claim |
+
+Security boundary: the ZIP reader rejects unsafe paths, duplicate/unknown entries, symlink entries, excessive expansion and invalid attachment hashes. Content and attachments remain inert. The v1 format explicitly rejects unknown package entries; it does not silently claim to preserve arbitrary external packages.
+
+The OneNote Engine remains PARTIAL. Free-form canvas, ink, tags, search/OCR, audio/screen capture, sharing/sync, OneNote interoperability, UI and accessibility remain open.
