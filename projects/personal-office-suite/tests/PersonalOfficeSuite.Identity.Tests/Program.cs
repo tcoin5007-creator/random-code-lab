@@ -8,6 +8,12 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using PersonalOfficeSuite.Identity;
 
+[assembly: WebApplicationFactoryContentRoot(
+    "PersonalOfficeSuite.Api, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null",
+    "../../../../../src/PersonalOfficeSuite.Api",
+    "Program.cs",
+    "1")]
+
 static void Require(bool condition, string message)
 {
     if (!condition)
