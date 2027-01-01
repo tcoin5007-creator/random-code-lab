@@ -286,7 +286,7 @@ PR #24 adds the first executable native PresentationML package service. This is 
 
 | Feature ID | Implemented subset | Status | Evidence boundary |
 |---|---|---|---|
-| PPT-001 | Create a new PPTX package with bounded title and ordered slide definitions; create/open/inspect the package; append and remove slides; reject removal of the sole remaining slide | IMPLEMENTED — exact-head release revalidation pending after the final documentation/core-registry commits | `PowerPointPresentationService`; executable acceptance suite passed on code head `e170c42e23faf7a765d1f920fe7dce9fd33d7553` |
+| PPT-001 | Create a new PPTX package with bounded title and ordered slide definitions; create/open/inspect the package; append and remove slides; reject removal of the sole remaining slide | VERIFIED for the bounded PR #27 integration head | `PowerPointPresentationService`; executable acceptance suite passed on code head `e170c42e23faf7a765d1f920fe7dce9fd33d7553` |
 | PPT-002 | Create one fixed 16:9 master and blank layout; create native title/body text shapes; preserve slide sequence and text through package close/reopen | IMPLEMENTED — exact-head release revalidation pending after the final documentation/core-registry commits | Open XML package creation, reopen inspection and OpenXmlValidator acceptance checks |
 
 The acceptance executable has passed the controlled flow: create a two-slide presentation, validate, reopen and inspect title/text/order, append a slide, remove an interior slide, remove one of two remaining slides, reject removal of the sole remaining slide, reject invalid indexes and invalid definitions, reject overwriting without explicit permission, and verify byte-for-byte preservation after rejected operations.
@@ -299,8 +299,8 @@ PR #25 adds a bounded local EML message-file engine using pinned `MimeKit.Core 5
 
 | Feature ID | Implemented subset | Status | Evidence boundary |
 |---|---|---|---|
-| OUT-002 | Create EML messages with one sender, bounded To/Cc/Bcc lists, Unicode subject/display names, plain-text and optional HTML body alternatives, bounded MIME attachments | IMPLEMENTED — exact-head verification pending | `OutlookMessageService.CreateEml`; synthetic message fixtures |
-| OUT-003 | Parse/inspect RFC 5322/MIME EML, read header/body/recipient/attachment metadata, decode a selected attachment and preserve attachment bytes on round-trip | IMPLEMENTED — exact-head verification pending | `OutlookMessageService.Inspect` and `ReadAttachment`; bounded parser options and attachment limits |
+| OUT-002 | Create EML messages with one sender, bounded To/Cc/Bcc lists, Unicode subject/display names, plain-text and optional HTML body alternatives, bounded MIME attachments | VERIFIED for the bounded PR #27 integration head | `OutlookMessageService.CreateEml`; synthetic message fixtures |
+| OUT-003 | Parse/inspect RFC 5322/MIME EML, read header/body/recipient/attachment metadata, decode a selected attachment and preserve attachment bytes on round-trip | VERIFIED for the bounded PR #27 integration head | `OutlookMessageService.Inspect` and `ReadAttachment`; bounded parser options and attachment limits |
 | OUT-012 | EML creation/read path for the portable message-file subset only | PARTIAL | No MSG/PST, ICS/vCard, IMAP, SMTP, Exchange, Graph or Outlook mailbox interoperability yet |
 
 Acceptance cases include Unicode subject round-trip, To/Cc/Bcc, multipart/alternative, attachment metadata and byte equality, no-overwrite and source hash preservation, invalid mailbox/header/filename rejection, attachment count and index limits, empty EML rejection and no partial output after invalid creates.
@@ -331,11 +331,27 @@ PR #27 introduces an independently designed ZIP/JSON notebook format. This is no
 
 | Feature ID | Implemented subset | Status | Evidence boundary |
 |---|---|---|---|
-| ONE-001 | Create and inspect a notebook with named sections, stable page IDs, ordered pages and a versioned package manifest | IMPLEMENTED — exact-head verification pending | OneNoteNotebookService.Create/Inspect; .posnote package validation |
-| ONE-002 | Page content model with Heading, Text and ToDo blocks; mutate ToDo state; append/remove pages; retain one page | IMPLEMENTED — exact-head verification pending | OneNoteNotebookService.AppendPage/SetTodoChecked/RemovePage; executable acceptance tests |
-| ONE-003 | Attach bounded binary payloads to pages, persist MIME/name/length/SHA-256 metadata and read attachment bytes back | IMPLEMENTED — exact-head verification pending | Attachment round-trip and SHA-256/length validation |
+| ONE-001 | Create and inspect a notebook with named sections, stable page IDs, ordered pages and a versioned package manifest | VERIFIED for the bounded PR #27 integration head | OneNoteNotebookService.Create/Inspect; .posnote package validation |
+| ONE-002 | Page content model with Heading, Text and ToDo blocks; mutate ToDo state; append/remove pages; retain one page | VERIFIED for the bounded PR #27 integration head | OneNoteNotebookService.AppendPage/SetTodoChecked/RemovePage; executable acceptance tests |
+| ONE-003 | Attach bounded binary payloads to pages, persist MIME/name/length/SHA-256 metadata and read attachment bytes back | VERIFIED for the bounded PR #27 integration head | Attachment round-trip and SHA-256/length validation |
 | ONE-010 | Native .posnote create/open/inspect/edit lifecycle only | PARTIAL | No .one/.onepkg or PDF/HTML export/import; no third-party OneNote package preservation claim |
 
 Security boundary: the ZIP reader rejects unsafe paths, duplicate/unknown entries, symlink entries, excessive expansion and invalid attachment hashes. Content and attachments remain inert. The v1 format explicitly rejects unknown package entries; it does not silently claim to preserve arbitrary external packages.
 
 The OneNote Engine remains PARTIAL. Free-form canvas, ink, tags, search/OCR, audio/screen capture, sharing/sync, OneNote interoperability, UI and accessibility remain open.
+
+### Stacked integration evidence — exact PR #27 head
+
+Exact integration head: `6e84e5195a992da45a2f8849518049e9aab8eda1` (PR #27). The descendant branch includes PRs #22–#26 and reruns the applicable engine checks on the combined code state.
+
+| Area | GitHub Actions run | Result |
+|---|---:|---|
+| OneNote .posnote | [53137954863](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53137954863) | PASS — build 0 warnings/0 errors, notebook lifecycle, attachments, ZIP safety and atomic rejection |
+| Access .posdb | [53137954865](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53137954865) | PASS — schema, parameterized data, FK/unique constraints, transaction rollback, pagination and integrity |
+| Outlook EML/MIME | [53137954912](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53137954912) | PASS — Unicode, recipient groups, multipart, attachment bytes and negative/security cases |
+| PowerPoint PPTX | [53137954859](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53137954859) | PASS — PPTX round-trip and independent Impress PDF rendering |
+| Word DOCX regression | [53137954881](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53137954881) | PASS — round-trip, preservation and visual/PDF regression |
+| .NET/API + six-engine contracts | [53137955002](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53137955002) | PASS — API build, contract checks and HTTP smoke |
+| Repository/doc boundary (push on same head) | [53137949833](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53137949833) | PASS — project-boundary/catalog validation |
+
+These results establish the exact bounded slices in the PR stack on this integration head. They do not complete the full six applications, do not establish Microsoft Office parity, and do not replace human code review, security review, clean-machine deployment or the full release gates above.
