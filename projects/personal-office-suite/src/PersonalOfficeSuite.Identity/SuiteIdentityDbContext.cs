@@ -14,6 +14,8 @@ public sealed class SuiteIdentityDbContext(
 
     public DbSet<WorkspaceAuditEvent> WorkspaceAuditEvents => Set<WorkspaceAuditEvent>();
 
+    public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
+
     public DbSet<DatabaseSchemaVersion> DatabaseSchemaVersions => Set<DatabaseSchemaVersion>();
 
     public DbSet<BootstrapState> BootstrapStates => Set<BootstrapState>();
@@ -96,6 +98,22 @@ public sealed class SuiteIdentityDbContext(
             entity.HasOne<ApplicationUser>()
                 .WithMany()
                 .HasForeignKey(audit => audit.ActorUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<IdempotencyRecord>(entity =>
+        {
+            entity.ToTable("IdempotencyRecords");
+            entity.HasKey(record => record.Id);
+            entity.Property(record => record.Operation).HasMaxLength(64).IsRequired();
+            entity.Property(record => record.Key).HasMaxLength(128).IsRequired();
+            entity.Property(record => record.RequestHash).HasMaxLength(64).IsRequired();
+            entity.HasIndex(record => new { record.ActorUserId, record.Operation, record.Key })
+                .IsUnique();
+            entity.HasIndex(record => record.ResourceId);
+            entity.HasOne(record => record.Actor)
+                .WithMany()
+                .HasForeignKey(record => record.ActorUserId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
