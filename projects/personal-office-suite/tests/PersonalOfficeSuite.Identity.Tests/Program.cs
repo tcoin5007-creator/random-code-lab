@@ -257,7 +257,7 @@ try
     }
     Console.WriteLine("PASS: logout invalidates the browser's authenticated session.");
 
-    Console.WriteLine("Identity and workspace integration checks completed: 9 PASS groups.");
+    Console.WriteLine("Identity and workspace integration checks completed: 11 PASS groups.");
 }
 finally
 {
