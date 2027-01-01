@@ -184,7 +184,7 @@ auth.MapGet("/csrf", (HttpContext httpContext, IAntiforgery antiforgery) =>
 })
 .AllowAnonymous();
 
-auth.MapPost("/bootstrap", async (
+auth.MapPost("/bootstrap", async Task<IResult> (
     HttpContext httpContext,
     BootstrapRequest request,
     IConfiguration configuration,
@@ -314,7 +314,7 @@ auth.MapPost("/bootstrap", async (
 .AllowAnonymous()
 .RequireRateLimiting("authentication");
 
-auth.MapPost("/login", async (
+auth.MapPost("/login", async Task<IResult> (
     HttpContext httpContext,
     LoginRequest request,
     UserManager<ApplicationUser> userManager,
@@ -358,7 +358,7 @@ auth.MapPost("/login", async (
 .AllowAnonymous()
 .RequireRateLimiting("authentication");
 
-auth.MapGet("/me", async (
+auth.MapGet("/me", async Task<IResult> (
     ClaimsPrincipal principal,
     UserManager<ApplicationUser> userManager) =>
 {
@@ -373,7 +373,7 @@ auth.MapGet("/me", async (
 })
 .RequireAuthorization();
 
-auth.MapPost("/logout", async (
+auth.MapPost("/logout", async Task<IResult> (
     HttpContext httpContext,
     SignInManager<ApplicationUser> signInManager,
     IAntiforgery antiforgery) =>
@@ -393,7 +393,7 @@ auth.MapPost("/logout", async (
 var workspaces = app.MapGroup("/api/v1/workspaces")
     .RequireAuthorization();
 
-workspaces.MapGet("/", async (
+workspaces.MapGet("/", async Task<IResult> (
     ClaimsPrincipal principal,
     SuiteIdentityDbContext database,
     int? page,
@@ -437,7 +437,7 @@ workspaces.MapGet("/", async (
     return Results.Ok(new PagedWorkspaceResponse(items, currentPage, size, total));
 });
 
-workspaces.MapGet("/{workspaceId:guid}", async (
+workspaces.MapGet("/{workspaceId:guid}", async Task<IResult> (
     Guid workspaceId,
     ClaimsPrincipal principal,
     SuiteIdentityDbContext database,
@@ -473,7 +473,7 @@ workspaces.MapGet("/{workspaceId:guid}", async (
     return workspace is null ? Results.NotFound() : Results.Ok(workspace);
 });
 
-workspaces.MapPost("/", async (
+workspaces.MapPost("/", async Task<IResult> (
     HttpContext httpContext,
     CreateWorkspaceRequest request,
     ClaimsPrincipal principal,
