@@ -510,6 +510,18 @@ workspaces.MapPost("/", async Task<IResult> (
         });
     }
 
+    var idempotencyKey = httpContext.Request.Headers["Idempotency-Key"].ToString().Trim();
+    if (!Regex.IsMatch(
+        idempotencyKey,
+        "^[A-Za-z0-9._:-]{16,128}$",
+        RegexOptions.CultureInvariant))
+    {
+        return Results.ValidationProblem(new Dictionary<string, string[]>
+        {
+            ["Idempotency-Key"] = ["An Idempotency-Key containing 16–128 safe ASCII characters is required."]
+        });
+    }
+
     if (!string.IsNullOrWhiteSpace(request.Slug)
         && !Regex.IsMatch(
             request.Slug.Trim(),
@@ -522,12 +534,12 @@ workspaces.MapPost("/", async Task<IResult> (
         });
     }
 
-    var workspace = CreateWorkspace(request.Name.Trim(), userId, WorkspaceRole.Owner);
-    var slug = string.IsNullOrWhiteSpace(request.Slug)
-        ? workspace.Slug
+    var workspaceName = request.Name.Trim();
+    var requestedSlug = string.IsNullOrWhiteSpace(request.Slug)
+        ? null
         : NormalizeSlug(request.Slug);
 
-    if (slug.Length is < 3 or > 96)
+    if (requestedSlug is not null && requestedSlug.Length is < 3 or > 96)
     {
         return Results.ValidationProblem(new Dictionary<string, string[]>
         {
@@ -535,14 +547,50 @@ workspaces.MapPost("/", async Task<IResult> (
         });
     }
 
-    if (await database.Workspaces.AnyAsync(
-        item => item.Slug == slug,
-        cancellationToken))
+    var requestHash = ComputeWorkspaceRequestHash(workspaceName, requestedSlug);
+    const string operation = "workspace.create";
+
+    var previous = await database.IdempotencyRecords
+        .AsNoTracking()
+        .SingleOrDefaultAsync(
+            item => item.ActorUserId == userId
+                && item.Operation == operation
+                && item.Key == idempotencyKey,
+            cancellationToken);
+
+    if (previous is not null)
+    {
+        if (!string.Equals(previous.RequestHash, requestHash, StringComparison.Ordinal))
+        {
+            return Results.Conflict(new { code = "idempotency_key_reused_with_different_request" });
+        }
+
+        var replay = await FindWorkspaceSummaryAsync(
+            database,
+            previous.ResourceId,
+            userId,
+            cancellationToken);
+        if (replay is null)
+        {
+            return Results.Conflict(new { code = "idempotent_resource_no_longer_available" });
+        }
+
+        httpContext.Response.Headers["Idempotency-Replayed"] = "true";
+        httpContext.Response.Headers["Cache-Control"] = "no-store";
+        return Results.Ok(replay);
+    }
+
+    var workspace = CreateWorkspace(workspaceName, userId, WorkspaceRole.Owner);
+    workspace.Slug = requestedSlug ?? workspace.Slug;
+
+    if (requestedSlug is not null
+        && await database.Workspaces.AnyAsync(
+            item => item.Slug == requestedSlug,
+            cancellationToken))
     {
         return Results.Conflict(new { code = "workspace_slug_already_exists" });
     }
 
-    workspace.Slug = slug;
     database.Workspaces.Add(workspace);
     database.WorkspaceAuditEvents.Add(new WorkspaceAuditEvent
     {
@@ -554,6 +602,15 @@ workspaces.MapPost("/", async Task<IResult> (
         CorrelationId = httpContext.TraceIdentifier,
         MetadataJson = "{\"source\":\"workspace-api\"}"
     });
+    database.IdempotencyRecords.Add(new IdempotencyRecord
+    {
+        ActorUserId = userId,
+        Operation = operation,
+        Key = idempotencyKey,
+        RequestHash = requestHash,
+        ResourceId = workspace.Id,
+        CreatedAtUtc = DateTimeOffset.UtcNow
+    });
 
     try
     {
@@ -561,9 +618,37 @@ workspaces.MapPost("/", async Task<IResult> (
     }
     catch (DbUpdateException)
     {
+        // A concurrent request may have won the same idempotency key. Detach
+        // the rejected graph before reading the committed winner.
+        database.ChangeTracker.Clear();
+        var winner = await database.IdempotencyRecords
+            .AsNoTracking()
+            .SingleOrDefaultAsync(
+                item => item.ActorUserId == userId
+                    && item.Operation == operation
+                    && item.Key == idempotencyKey,
+                cancellationToken);
+
+        if (winner is not null
+            && string.Equals(winner.RequestHash, requestHash, StringComparison.Ordinal))
+        {
+            var replay = await FindWorkspaceSummaryAsync(
+                database,
+                winner.ResourceId,
+                userId,
+                cancellationToken);
+            if (replay is not null)
+            {
+                httpContext.Response.Headers["Idempotency-Replayed"] = "true";
+                httpContext.Response.Headers["Cache-Control"] = "no-store";
+                return Results.Ok(replay);
+            }
+        }
+
         return Results.Conflict(new { code = "workspace_conflict" });
     }
 
+    httpContext.Response.Headers["Cache-Control"] = "no-store";
     return Results.Created(
         $"/api/v1/workspaces/{workspace.Id:D}",
         ToWorkspaceSummary(workspace, WorkspaceRole.Owner));
@@ -618,6 +703,39 @@ static Task<bool> IsActiveUserAsync(
             && !user.IsDisabled
             && (user.LockoutEnd == null || user.LockoutEnd <= DateTimeOffset.UtcNow),
         cancellationToken);
+
+static string ComputeWorkspaceRequestHash(string name, string? slug)
+{
+    var canonical = $"{name}\\n{slug ?? string.Empty}";
+    return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
+}
+
+static Task<WorkspaceSummary?> FindWorkspaceSummaryAsync(
+    SuiteIdentityDbContext database,
+    Guid workspaceId,
+    Guid userId,
+    CancellationToken cancellationToken) =>
+    database.Workspaces
+        .AsNoTracking()
+        .Where(workspace =>
+            workspace.Id == workspaceId
+            && workspace.DeletedAtUtc == null
+            && workspace.Members.Any(member =>
+                member.UserId == userId && !member.IsDisabled))
+        .Select(workspace => new WorkspaceSummary(
+            workspace.Id,
+            workspace.Name,
+            workspace.Slug,
+            workspace.OwnerUserId,
+            workspace.Members
+                .Where(member => member.UserId == userId && !member.IsDisabled)
+                .Select(member => member.Role)
+                .First(),
+            workspace.Status,
+            workspace.VersionToken,
+            workspace.CreatedAtUtc,
+            workspace.UpdatedAtUtc))
+        .SingleOrDefaultAsync(cancellationToken);
 
 static Workspace CreateWorkspace(string name, Guid ownerUserId, WorkspaceRole role)
 {
