@@ -318,6 +318,11 @@ function App() {
       if (!Array.isArray(nextEngines) || !Array.isArray(nextSystem.engines)) {
         throw new Error('API contract mismatch: engine lists are missing.');
       }
+      const endpointIds = nextEngines.map((engine) => engine.id).sort();
+      const statusIds = nextSystem.engines.map((engine) => engine.id).sort();
+      if (endpointIds.join('|') !== statusIds.join('|')) {
+        throw new Error('API contract mismatch: engine discovery responses disagree.');
+      }
       setSystem(nextSystem);
       setEngines(nextEngines);
     } catch (reason) {
@@ -326,13 +331,18 @@ function App() {
       setEngines([]);
       setError(reason instanceof Error ? reason.message : 'Unknown API error.');
     } finally {
-      if (!signal.aborted) setLoading(false);
+      if (!signal.aborted || signal.reason instanceof DOMException && signal.reason.name === 'TimeoutError') {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
     const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 10_000);
+    const timeout = window.setTimeout(
+      () => controller.abort(new DOMException('API request timed out.', 'TimeoutError')),
+      10_000,
+    );
     void loadData(controller.signal);
     return () => {
       window.clearTimeout(timeout);
@@ -342,7 +352,10 @@ function App() {
 
   const refresh = () => {
     const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 10_000);
+    const timeout = window.setTimeout(
+      () => controller.abort(new DOMException('API request timed out.', 'TimeoutError')),
+      10_000,
+    );
     void loadData(controller.signal).finally(() => window.clearTimeout(timeout));
   };
 
