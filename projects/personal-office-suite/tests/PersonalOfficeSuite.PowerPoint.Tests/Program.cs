@@ -61,9 +61,7 @@ try
 
     var beforeLastSlideRemoval = HashFile(path);
     ExpectPowerPointException(
-        () => service.RemoveSlide(path, 1) is var _ && service.Inspect(path).SlideCount == 1
-            ? throw new InvalidOperationException("The service must not remove the last slide.")
-            : throw new PowerPointDocumentException("Expected last slide guard."),
+        () => service.RemoveSlide(path, 1),
         "Removing the final slide must be rejected.");
     Require(HashFile(path).SequenceEqual(beforeLastSlideRemoval),
         "A rejected last-slide deletion must preserve the original package bytes.");
