@@ -63,12 +63,12 @@ def main() -> int:
             raise AssertionError("API returned an unexpected phase.")
         engines = status.get("engines")
         if not isinstance(engines, list) or len(engines) != 6:
-            raise AssertionError("API must publish exactly six planned engine descriptors.")
-        expected_partial = {"word", "excel"}
+            raise AssertionError("API must publish exactly six engine descriptors.")
+        expected_partial = {"word", "excel", "powerpoint"}
         partial_engines = [item for item in engines if item.get("id") in expected_partial]
         planned_engines = [item for item in engines if item.get("id") not in expected_partial]
         if {item.get("id") for item in partial_engines} != expected_partial:
-            raise AssertionError("The API must expose exactly the Word and Excel implementation slices.")
+            raise AssertionError("The API must expose exactly the Word, Excel and PowerPoint implementation slices.")
         if any(item.get("lifecycleStatus") != "partial" for item in partial_engines):
             raise AssertionError("Word and Excel must be reported as partial, not complete.")
         if any(item.get("lifecycleStatus") != "planned" for item in planned_engines):
