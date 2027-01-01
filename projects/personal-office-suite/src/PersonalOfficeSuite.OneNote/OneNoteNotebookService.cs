@@ -123,7 +123,7 @@ public sealed class OneNoteNotebookService
             UpdatedUtc = now
         };
         var notebook = ConvertDefinition(definition);
-        var attachments = CollectAttachments(notebook, definition);
+        var attachments = CollectAttachments(definition);
 
         var temporary = CreateTemporaryPath(destination);
         try
@@ -174,6 +174,24 @@ public sealed class OneNoteNotebookService
             if (loaded.Notebook.Sections.SelectMany(item => item.Pages)
                 .Any(item => string.Equals(item.Id, page.Id, StringComparison.Ordinal)))
                 throw new OneNoteNotebookException($"Page ID '{page.Id}' is already in use.");
+
+            var existingAttachmentIds = loaded.Notebook.Sections
+                .SelectMany(item => item.Pages)
+                .SelectMany(item => item.Attachments)
+                .Select(item => item.Id)
+                .ToHashSet(StringComparer.Ordinal);
+            var currentAttachmentBytes = loaded.Notebook.Sections
+                .SelectMany(item => item.Pages)
+                .SelectMany(item => item.Attachments)
+                .Sum(item => item.Length);
+            foreach (var attachment in page.Attachments ?? [])
+            {
+                if (!existingAttachmentIds.Add(attachment.Id))
+                    throw new OneNoteNotebookException($"Attachment ID '{attachment.Id}' is already in use.");
+                currentAttachmentBytes = checked(currentAttachmentBytes + attachment.Content.LongLength);
+                if (currentAttachmentBytes > MaximumTotalAttachmentBytes)
+                    throw new OneNoteNotebookException("Notebook attachments exceed the aggregate size limit.");
+            }
 
             section.Pages.Add(ConvertPage(page, loaded.Attachments));
         });
@@ -464,7 +482,6 @@ public sealed class OneNoteNotebookService
     }
 
     private static Dictionary<string, byte[]> CollectAttachments(
-        NotebookData notebook,
         OneNoteNotebookDefinition definition)
     {
         var result = new Dictionary<string, byte[]>(StringComparer.Ordinal);
@@ -526,6 +543,7 @@ public sealed class OneNoteNotebookService
 
         var sectionIds = new HashSet<string>(StringComparer.Ordinal);
         var pageIds = new HashSet<string>(StringComparer.Ordinal);
+        var attachmentIds = new HashSet<string>(StringComparer.Ordinal);
         var totalPages = 0;
         long totalAttachmentBytes = 0;
         foreach (var section in definition.Sections)
@@ -544,6 +562,8 @@ public sealed class OneNoteNotebookService
                 totalPages++;
                 foreach (var attachment in page.Attachments ?? [])
                 {
+                    if (!attachmentIds.Add(attachment.Id))
+                        throw new OneNoteNotebookException($"Attachment ID '{attachment.Id}' must be unique across the notebook.");
                     totalAttachmentBytes = checked(totalAttachmentBytes + attachment.Content.LongLength);
                     if (totalAttachmentBytes > MaximumTotalAttachmentBytes)
                         throw new OneNoteNotebookException("Notebook attachments exceed the aggregate size limit.");
@@ -573,8 +593,8 @@ public sealed class OneNoteNotebookService
                 throw new OneNoteNotebookException($"Duplicate block ID '{block.Id}' in page '{page.Id}'.");
             if (!Enum.IsDefined(block.Kind))
                 throw new OneNoteNotebookException("Block kind is unsupported.");
-            if (block.Text is null || block.Text.Length > MaximumTextCharacters || block.Text.Any(char.IsControl))
-                throw new OneNoteNotebookException("Block text is missing, contains control characters or exceeds its limit.");
+            if (!IsValidBlockText(block.Text))
+                throw new OneNoteNotebookException("Block text is missing, contains unsupported control characters or exceeds its limit.");
             if (block.Kind != OneNoteBlockKind.ToDo && block.IsChecked)
                 throw new OneNoteNotebookException("Only ToDo blocks may be checked.");
         }
@@ -615,15 +635,20 @@ public sealed class OneNoteNotebookService
         var blockIds = new HashSet<string>(StringComparer.Ordinal);
         var attachmentIds = new HashSet<string>(StringComparer.Ordinal);
         var pageCount = 0;
+        long totalAttachmentBytes = 0;
 
         foreach (var section in notebook.Sections)
         {
+            if (section is null)
+                throw new OneNoteNotebookException("Notebook contains a null section.");
             ValidateId(section.Id, "section");
             ValidateTitle(section.Title, "section");
             if (!sectionIds.Add(section.Id) || section.Pages is null)
                 throw new OneNoteNotebookException("Notebook contains duplicate section IDs or missing page collections.");
             foreach (var page in section.Pages)
             {
+                if (page is null)
+                    throw new OneNoteNotebookException("Notebook contains a null page.");
                 ValidateId(page.Id, "page");
                 ValidateTitle(page.Title, "page");
                 if (!pageIds.Add(page.Id) || page.Blocks is null || page.Attachments is null)
@@ -633,19 +658,25 @@ public sealed class OneNoteNotebookService
                     throw new OneNoteNotebookException("A page exceeds its block/attachment count limit.");
                 foreach (var block in page.Blocks)
                 {
+                    if (block is null)
+                        throw new OneNoteNotebookException("Notebook contains a null content block.");
                     ValidateId(block.Id, "block");
                     if (!blockIds.Add(section.Id + "/" + page.Id + "/" + block.Id))
                         throw new OneNoteNotebookException("Notebook contains duplicate block IDs within a page.");
-                    if (!Enum.IsDefined(block.Kind) || block.Text is null
-                        || block.Text.Length > MaximumTextCharacters || block.Text.Any(char.IsControl)
+                    if (!Enum.IsDefined(block.Kind) || !IsValidBlockText(block.Text)
                         || (block.Kind != OneNoteBlockKind.ToDo && block.IsChecked))
                         throw new OneNoteNotebookException("Notebook contains an invalid content block.");
                 }
                 foreach (var attachment in page.Attachments)
                 {
-                    ValidateId(attachment.Id, "attachment");
-                    if (!attachmentIds.Add(section.Id + "/" + page.Id + "/" + attachment.Id))
-                        throw new OneNoteNotebookException("Notebook contains duplicate attachment IDs within a page.");
+                    if (attachment is null)
+                        throw new OneNoteNotebookException("Notebook contains a null attachment descriptor.");
+                    ValidateStoredAttachment(attachment);
+                    if (!attachmentIds.Add(attachment.Id))
+                        throw new OneNoteNotebookException("Notebook contains duplicate attachment IDs.");
+                    totalAttachmentBytes = checked(totalAttachmentBytes + attachment.Length);
+                    if (totalAttachmentBytes > MaximumTotalAttachmentBytes)
+                        throw new OneNoteNotebookException("Notebook attachments exceed the aggregate size limit.");
                 }
             }
         }
@@ -656,6 +687,7 @@ public sealed class OneNoteNotebookService
 
     private static void ValidateStoredAttachment(AttachmentData attachment)
     {
+        ArgumentNullException.ThrowIfNull(attachment);
         ValidateId(attachment.Id, "attachment");
         if (string.IsNullOrWhiteSpace(attachment.FileName)
             || attachment.FileName.Length > 255
@@ -665,6 +697,7 @@ public sealed class OneNoteNotebookService
             throw new OneNoteNotebookException("Stored attachment filename is invalid.");
         if (!IsValidMediaType(attachment.MediaType)
             || attachment.Length is < 0 or > MaximumAttachmentBytes
+            || string.IsNullOrWhiteSpace(attachment.Sha256)
             || !Regex.IsMatch(attachment.Sha256, "^[A-F0-9]{64}$", RegexOptions.CultureInvariant))
             throw new OneNoteNotebookException("Stored attachment metadata is invalid.");
         if (!string.Equals(
@@ -673,6 +706,11 @@ public sealed class OneNoteNotebookService
             StringComparison.Ordinal))
             throw new OneNoteNotebookException("Stored attachment path does not match its identifier.");
     }
+
+    private static bool IsValidBlockText(string? value) =>
+        value is not null
+        && value.Length <= MaximumTextCharacters
+        && !value.Any(character => char.IsControl(character) && character is not '\r' and not '\n' and not '\t');
 
     private static bool IsValidMediaType(string? value) =>
         !string.IsNullOrWhiteSpace(value)
