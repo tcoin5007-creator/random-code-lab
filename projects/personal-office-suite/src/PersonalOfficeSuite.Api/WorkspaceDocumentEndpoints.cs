@@ -888,10 +888,14 @@ public static class WorkspaceDocumentEndpoints
             ResourceIntegrityException => Results.Problem(
                 title: "Stored document integrity check failed",
                 statusCode: StatusCodes.Status500InternalServerError),
-            _ => Results.ValidationProblem(new Dictionary<string, string[]>
-            {
-                ["document"] = [exception.Message]
-            })
+            ResourceSizeLimitException sizeLimit => Results.Problem(
+                title: "The document exceeds the configured size limit",
+                detail: $"Maximum accepted size is {sizeLimit.MaximumBytes} bytes.",
+                statusCode: StatusCodes.Status413PayloadTooLarge),
+            ResourceNotFoundException or ResourceVersionNotFoundException => Results.NotFound(),
+            _ => Results.Problem(
+                title: "The document operation could not be completed",
+                statusCode: StatusCodes.Status400BadRequest)
         };
 
     private static WorkspaceDocumentSummary ToSummary(WorkspaceDocument document) =>
