@@ -8,6 +8,7 @@ on:
       - "projects/personal-office-suite/src/**"
       - "projects/personal-office-suite/tests/**"
       - "projects/personal-office-suite/scripts/smoke_test_api.py"
+      - "projects/personal-office-suite/apps/web/**"
       - "projects/personal-office-suite/global.json"
       - "projects/personal-office-suite/Directory.Build.props"
       - ".github/workflows/personal-office-suite-dotnet.yml"
@@ -43,6 +44,18 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Install, test and build the workspace frontend
+        working-directory: projects/personal-office-suite/apps/web
+        run: |
+          npm install --no-audit --no-fund
+          npm run test
+          npm run build
 
       - name: Set up .NET 10 SDK
         uses: actions/setup-dotnet@v6.1.0
