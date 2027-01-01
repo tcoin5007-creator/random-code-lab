@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
@@ -135,9 +136,9 @@ await using (var scope = app.Services.CreateAsyncScope())
 
 app.Use(async (context, next) =>
 {
-    context.Response.Headers.XContentTypeOptions = "nosniff";
-    context.Response.Headers.ReferrerPolicy = "strict-origin-when-cross-origin";
-    context.Response.Headers.XFrameOptions = "DENY";
+    context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+    context.Response.Headers["X-Frame-Options"] = "DENY";
     context.Response.Headers["Content-Security-Policy"] =
         "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
         + "connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
@@ -178,7 +179,7 @@ var auth = app.MapGroup("/api/v1/auth");
 auth.MapGet("/csrf", (HttpContext httpContext, IAntiforgery antiforgery) =>
 {
     var tokens = antiforgery.GetAndStoreTokens(httpContext);
-    httpContext.Response.Headers.CacheControl = "no-store";
+    httpContext.Response.Headers["Cache-Control"] = "no-store";
     return Results.Ok(new CsrfTokenResponse(tokens.RequestToken ?? string.Empty));
 })
 .AllowAnonymous();
@@ -622,7 +623,7 @@ static string NormalizeSlug(string raw)
             builder.Append(character);
             previousHyphen = false;
         }
-        else if (character is '-' or '_' or ' ' && !previousHyphen && builder.Length > 0)
+        else if ((character == '-' || character == '_' || character == ' ') && !previousHyphen && builder.Length > 0)
         {
             builder.Append('-');
             previousHyphen = true;
@@ -679,4 +680,4 @@ public sealed record SystemStatus(
     string ApiVersion,
     IReadOnlyList<EngineDescriptor> Engines);
 
-public partial class Program;
+public partial class Program { }
