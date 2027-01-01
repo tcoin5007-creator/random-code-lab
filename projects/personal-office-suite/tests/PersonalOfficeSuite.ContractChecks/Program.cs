@@ -36,8 +36,8 @@ Require(
     engines.Single(engine => engine.Id == "access").LifecycleStatus == "partial",
     "Access Engine must report its native .posdb relational slice without claiming .accdb compatibility.");
 Require(
-    engines.Single(engine => engine.Id == "onenote").LifecycleStatus == "planned",
-    "Product engines without an implemented slice must remain planned.");
+    engines.Single(engine => engine.Id == "onenote").LifecycleStatus == "partial",
+    "OneNote Engine must report its native .posnote notebook slice without claiming .one/.onepkg compatibility.");
 Require(
     engines.All(engine => engine.ContractVersion == "0.1"),
     "All foundation engine descriptors must use contract version 0.1.");
