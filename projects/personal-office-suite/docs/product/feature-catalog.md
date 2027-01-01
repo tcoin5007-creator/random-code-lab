@@ -362,9 +362,9 @@ PR #28 introduces the first React/Vite frontend foundation. It is a dashboard an
 
 | Feature ID | Implemented subset | Status | Evidence boundary |
 |---|---|---|---|
-| WEB-001 | Responsive application shell, six-engine navigation, overview cards and engine detail pages backed by API discovery | IMPLEMENTED — exact-head CI pending | `apps/web/src/App.tsx`; live `/api/v1/system/status` and `/api/v1/engines` |
-| WEB-002 | Persian default, English switch, RTL/LTR direction, responsive sidebar and keyboard-visible focus states | IMPLEMENTED — exact-head CI pending | React language/direction state, skip link, native button navigation and responsive CSS |
-| WEB-003 | Read-only API client with JSON/content-type checks, same-origin credentials, no-store cache and explicit error/retry states | IMPLEMENTED — exact-head CI pending | `apps/web/src/api/client.ts`; API smoke test validates root and compiled assets |
+| WEB-001 | Responsive application shell, six-engine navigation, overview cards and engine detail pages backed by API discovery | VERIFIED for bounded PR #28 head 7bf4a2ac9e3c08508025c4b5f35ea6f8602de1f0 | .NET run [53139883022](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53139883022) built and ran frontend tests/build and API contracts |
+| WEB-002 | Persian default, English switch, RTL/LTR direction, responsive sidebar and keyboard-visible focus states | VERIFIED for the bounded PR #28 source/test profile | Frontend test and production build run [53139883022](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53139883022); full WCAG 2.2 AA audit remains open |
+| WEB-003 | Read-only API client with JSON/content-type checks, same-origin credentials, no-store cache and explicit error/retry states | VERIFIED for the bounded PR #28 head | API HTTP/static-asset smoke test and frontend tests/build run [53139883022](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53139883022) |
 | WEB-004 | Reduced-motion CSS, responsive breakpoints, labeled controls, semantic headings, live error announcement and tested core color pairs | PARTIAL — full WCAG 2.2 AA audit remains open | Static source review and contrast check only; assistive technology, keyboard, zoom and screen-reader audits remain pending |
 
 The UI shows only the bounded capability slices in the feature catalog. It does not fabricate fallback data when the API is unavailable, and its editor actions remain disabled because document editing APIs, persistence and authorization are not yet implemented.
@@ -372,3 +372,21 @@ The UI shows only the bounded capability slices in the feature catalog. It does 
 The current frontend has no committed npm lockfile; the CI uses `npm install` with exact direct dependency versions. Reproducible dependency locking and software-supply-chain review are release blockers.
 
 Not implemented in this slice: authentication, account/workspace selection, document managers, real editors, upload/download, search indexing, recent files, version history, comments/collaboration, plugin permission/activation UI, background jobs, backup/restore and deployment wizard.
+
+## Identity and Workspace API — secure first integration slice
+
+The initial account/session/workspace boundary is implemented on branch pos/core-identity-workspaces, stacked after PR #28. The status remains **IMPLEMENTED pending exact-head CI and independent review** until the new branch's full workflow completes.
+
+| Feature ID | Implemented subset | Status | Evidence boundary |
+|---|---|---|---|
+| SHR-001 | First-run-only administrator bootstrap with an environment-supplied one-time credential; ASP.NET Core Identity account creation; login/logout; authenticated principal endpoint | IMPLEMENTED pending exact-head CI | IdentityDatabaseInitializer, ApplicationUser, /api/v1/auth/*; no public self-registration, email verification, password reset or MFA |
+| SHR-001 | Workspace create/list/read, Owner membership for creator, active membership filtering on every read, non-member workspace ID disclosure prevention | IMPLEMENTED pending exact-head CI | Workspace, WorkspaceMember, SuiteIdentityDbContext; cross-user integration tests are required before VERIFIED |
+| SHR-012 | Secure HttpOnly/Secure/SameSite=Strict host cookie, antiforgery request token on mutations, password rules, five-failure lockout, login/bootstrap rate limits and security response headers | IMPLEMENTED pending exact-head CI | ASP.NET Core Identity cookie + antiforgery + RateLimiter; exact HTTPS integration checks required |
+| SHR-012 | Workspace audit event metadata with correlation ID and no document-content or credential fields | IMPLEMENTED pending exact-head CI | WorkspaceAuditEvent; audit retention/export and tamper resistance remain open |
+| SHR-003 | Initial SQLite identity schema with schema-version marker, fail-closed unknown-schema behavior and UTC tick converters | IMPLEMENTED pending exact-head CI | IdentityDatabaseInitializer; this is a fresh-install initializer, not a production upgrade-migration system |
+
+Detailed contract, bootstrap procedure, environment variables, cookie/CSRF model, data boundary and known limitations: [identity-workspace-first-slice.md](identity-workspace-first-slice.md).
+
+**Not yet exposed:** document metadata/content, uploads, download, editing, search, collaboration, connector credentials and plugin activation. The workspace identity boundary must pass exact-head integration tests before the immutable resource store is connected to user-facing document routes.
+
+**Release blockers:** EF schema migrations and backup/restore; Data Protection key encryption at rest; account recovery/email verification/MFA; member invitations and role administration; PostgreSQL/server multi-tenant profile; deployment behind enforced HTTPS; independent security review.
