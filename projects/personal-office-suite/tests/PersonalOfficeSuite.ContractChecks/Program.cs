@@ -30,7 +30,10 @@ Require(
     engines.Single(engine => engine.Id == "powerpoint").LifecycleStatus == "partial",
     "PowerPoint Engine must report its tested native PPTX slice without claiming full parity.");
 Require(
-    engines.Where(engine => engine.Id is "outlook" or "onenote" or "access")
+    engines.Single(engine => engine.Id == "outlook").LifecycleStatus == "partial",
+    "Outlook Engine must report its bounded MIME EML slice without claiming mailbox/provider parity.");
+Require(
+    engines.Where(engine => engine.Id is "onenote" or "access")
         .All(engine => engine.LifecycleStatus == "planned"),
     "Product engines without an implemented slice must remain planned.");
 Require(
