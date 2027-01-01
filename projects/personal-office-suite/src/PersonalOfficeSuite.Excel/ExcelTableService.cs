@@ -444,7 +444,7 @@ public sealed class ExcelTableService
 
     private static bool HasStructuredReferences(WorkbookPart workbookPart, string tableName)
     {
-        var pattern = new Regex($@"(?<![A-Za-z0-9_.]){Regex.Escape(tableName)}\\s*\\[",
+        var pattern = new Regex($@"(?<![A-Za-z0-9_.]){Regex.Escape(tableName)}\s*\[",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         var formulas = workbookPart.WorksheetParts
             .SelectMany(part => part.Worksheet?.Descendants<CellFormula>() ?? [])
@@ -456,7 +456,7 @@ public sealed class ExcelTableService
 
     private static bool HasStructuredColumnReferences(WorkbookPart workbookPart, string columnName)
     {
-        var pattern = new Regex($@"\\[{Regex.Escape(columnName)}\\]",
+        var pattern = new Regex($@"\[{Regex.Escape(columnName)}\]",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         var formulas = workbookPart.WorksheetParts
             .SelectMany(part => part.Worksheet?.Descendants<CellFormula>() ?? [])
@@ -473,7 +473,7 @@ public sealed class ExcelTableService
                 index,
                 column.Id?.Value ?? (uint)(index + 1),
                 column.Name?.Value ?? string.Empty,
-                column.TotalsRowFunction?.InnerText,
+                column.TotalsRowFunction?.Value.ToString(),
                 column.TotalsRowLabel?.Value))
             .ToArray() ?? [];
         var style = table.TableStyleInfo;
