@@ -27,7 +27,11 @@ Require(
     engines.Single(engine => engine.Id == "excel").LifecycleStatus == "partial",
     "Excel Engine must report only its verified XLSX package slice.");
 Require(
-    engines.Where(engine => engine.Id is not ("word" or "excel")).All(engine => engine.LifecycleStatus == "planned"),
+    engines.Single(engine => engine.Id == "powerpoint").LifecycleStatus == "partial",
+    "PowerPoint Engine must report its tested native PPTX slice without claiming full parity.");
+Require(
+    engines.Where(engine => engine.Id is "outlook" or "onenote" or "access")
+        .All(engine => engine.LifecycleStatus == "planned"),
     "Product engines without an implemented slice must remain planned.");
 Require(
     engines.All(engine => engine.ContractVersion == "0.1"),
