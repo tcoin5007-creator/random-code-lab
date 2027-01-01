@@ -279,3 +279,16 @@ Review-hardening regressions in exact head c8ca7f81... cover retaining AutoFilte
 Compatibility boundary: AutoFilter stores exact-value criteria but does not evaluate row visibility or hide/unhide rows. Charts reference source cells but the engine does not build full cached chart point collections or render chart previews. Only column and line chart families are supported; Microsoft Excel rendering parity is not claimed. Table resize changes only the final data row; no totals-row, calculated-column, formula-autofill, structured-reference rewrite, table expansion, advanced filter, or pivot behavior is included.
 
 PR #22 and PR #23 are both verified for their stated bounded scopes but remain open and unmerged. PR #23 is stacked on PR #22; merge order is #22 first, then retarget and revalidate #23 against main.
+
+## PowerPoint Engine implementation snapshot — first native PPTX slice
+
+PR #24 adds the first executable native PresentationML package service. This is a partial implementation of the PowerPoint feature groups, not completion of the overall PowerPoint engine.
+
+| Feature ID | Implemented subset | Status | Evidence boundary |
+|---|---|---|---|
+| PPT-001 | Create a new PPTX package with bounded title and ordered slide definitions; create/open/inspect the package; append and remove slides; reject removal of the sole remaining slide | IMPLEMENTED — exact-head release revalidation pending after the final documentation/core-registry commits | `PowerPointPresentationService`; executable acceptance suite passed on code head `e170c42e23faf7a765d1f920fe7dce9fd33d7553` |
+| PPT-002 | Create one fixed 16:9 master and blank layout; create native title/body text shapes; preserve slide sequence and text through package close/reopen | IMPLEMENTED — exact-head release revalidation pending after the final documentation/core-registry commits | Open XML package creation, reopen inspection and OpenXmlValidator acceptance checks |
+
+The acceptance executable has passed the controlled flow: create a two-slide presentation, validate, reopen and inspect title/text/order, append a slide, remove an interior slide, remove one of two remaining slides, reject removal of the sole remaining slide, reject invalid indexes and invalid definitions, reject overwriting without explicit permission, and verify byte-for-byte preservation after rejected operations.
+
+Compatibility boundary: this slice does not edit arbitrary external decks; does not provide arbitrary shape geometry, tables, images, audio/video, native charts, notes, comments, transitions, animations, user-defined masters/layouts/themes, presenter view, rendering/export, legacy format conversion, application UI or Microsoft PowerPoint rendering parity. Do not mark PPT-001/PPT-002 complete beyond the specific sub-capabilities in the table. All other PPT feature IDs remain open until independently implemented and verified.
