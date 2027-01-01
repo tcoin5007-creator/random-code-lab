@@ -1,0 +1,44 @@
+name: Personal Office Suite Outlook Engine verification
+
+on:
+  push:
+    branches: ["pos/**"]
+    paths:
+      - "projects/personal-office-suite/src/PersonalOfficeSuite.Outlook/**"
+      - "projects/personal-office-suite/src/PersonalOfficeSuite.Core/**"
+      - "projects/personal-office-suite/tests/PersonalOfficeSuite.Outlook.Tests/**"
+      - ".github/workflows/personal-office-suite-outlook.yml"
+  pull_request:
+    branches: [main, "pos/**"]
+    paths:
+      - "projects/personal-office-suite/src/PersonalOfficeSuite.Outlook/**"
+      - "projects/personal-office-suite/src/PersonalOfficeSuite.Core/**"
+      - "projects/personal-office-suite/tests/PersonalOfficeSuite.Outlook.Tests/**"
+      - ".github/workflows/personal-office-suite-outlook.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pos-outlook-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  eml-roundtrip:
+    name: EML create, inspect, attachment and atomic-failure tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: projects/personal-office-suite
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+      - name: Set up .NET 10 SDK
+        uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: "10.0.405"
+      - name: Build Outlook Engine tests
+        run: dotnet build tests/PersonalOfficeSuite.Outlook.Tests/PersonalOfficeSuite.Outlook.Tests.csproj --configuration Release
+      - name: Run Outlook Engine acceptance checks
+        run: dotnet run --project tests/PersonalOfficeSuite.Outlook.Tests/PersonalOfficeSuite.Outlook.Tests.csproj --configuration Release --no-build
