@@ -1,0 +1,44 @@
+name: Personal Office Suite OneNote Engine verification
+
+on:
+  push:
+    branches: ["pos/**"]
+    paths:
+      - "projects/personal-office-suite/src/PersonalOfficeSuite.OneNote/**"
+      - "projects/personal-office-suite/src/PersonalOfficeSuite.Core/**"
+      - "projects/personal-office-suite/tests/PersonalOfficeSuite.OneNote.Tests/**"
+      - ".github/workflows/personal-office-suite-onenote.yml"
+  pull_request:
+    branches: [main, "pos/**"]
+    paths:
+      - "projects/personal-office-suite/src/PersonalOfficeSuite.OneNote/**"
+      - "projects/personal-office-suite/src/PersonalOfficeSuite.Core/**"
+      - "projects/personal-office-suite/tests/PersonalOfficeSuite.OneNote.Tests/**"
+      - ".github/workflows/personal-office-suite-onenote.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pos-onenote-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  posnote-roundtrip:
+    name: .posnote notebook, page, block and attachment tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: projects/personal-office-suite
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+      - name: Set up .NET 10 SDK
+        uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: "10.0.405"
+      - name: Build OneNote Engine tests
+        run: dotnet build tests/PersonalOfficeSuite.OneNote.Tests/PersonalOfficeSuite.OneNote.Tests.csproj --configuration Release
+      - name: Run OneNote Engine acceptance checks
+        run: dotnet run --project tests/PersonalOfficeSuite.OneNote.Tests/PersonalOfficeSuite.OneNote.Tests.csproj --configuration Release --no-build
