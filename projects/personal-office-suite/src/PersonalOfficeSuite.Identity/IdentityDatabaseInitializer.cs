@@ -155,7 +155,12 @@ public sealed class IdentityDatabaseInitializer(
             cancellationToken).ConfigureAwait(false);
 
         var changed = await database.Database.ExecuteSqlInterpolatedAsync(
-            $"UPDATE "DatabaseSchemaVersions" SET "Version" = {CurrentSchemaVersion}, "AppliedAtUtc" = {DateTimeOffset.UtcNow.UtcDateTime.Ticks} WHERE "Id" = 1 AND "Version" = 1",
+            $"""
+            UPDATE "DatabaseSchemaVersions"
+            SET "Version" = {CurrentSchemaVersion},
+                "AppliedAtUtc" = {DateTimeOffset.UtcNow.UtcDateTime.Ticks}
+            WHERE "Id" = 1 AND "Version" = 1
+            """,
             cancellationToken).ConfigureAwait(false);
 
         if (changed != 1)
