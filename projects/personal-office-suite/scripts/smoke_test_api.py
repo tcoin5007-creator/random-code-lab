@@ -92,7 +92,7 @@ def main() -> int:
             raise AssertionError("The workspace HTML root element is missing.")
 
         script_paths = re.findall(r'<script[^>]+src="([^"]+)"', html)
-        style_paths = re.findall(r'<link[^>]+href="([^"]+\\.css)"', html)
+        style_paths = re.findall(r'<link[^>]+href="([^"]+\.css)"', html)
         if not script_paths or not style_paths:
             raise AssertionError("The compiled workspace JavaScript and CSS assets were not linked.")
 
