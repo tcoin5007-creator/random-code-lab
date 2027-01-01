@@ -308,3 +308,19 @@ Acceptance cases include Unicode subject round-trip, To/Cc/Bcc, multipart/altern
 Security boundary: HTML is returned as inert data and must be sanitized before UI rendering. Attachments are not executed. The parser applies MIME nesting/header/address-group limits and the service bounds package/body/attachment sizes. No transport or live account credentials are included.
 
 This slice does not complete OUT-001 through OUT-012. Outlook account/profile, mailbox folders/sync, search, threads, flags/categories/rules, calendar/meetings, contacts, tasks, provider adapters, OAuth consent/token lifecycle, S/MIME, phishing detection, malware scanning, UI, offline cache and collaboration remain open.
+
+## Access Engine implementation snapshot — first native .posdb relational slice
+
+PR #26 adds a bounded local relational database engine using Microsoft.Data.Sqlite 11.0.1 on .NET 10. The native format is .posdb; it is not an Access .accdb/.mdb file engine and does not claim ACE/Jet or Microsoft Access compatibility.
+
+| Feature ID | Implemented subset | Status | Evidence boundary |
+|---|---|---|---|
+| ACC-001 | Create a native .posdb file with application identifier, format version, title metadata, same-directory temp staging and integrity check before promotion | IMPLEMENTED — exact-head verification pending | AccessDatabaseService.Create; bounded SQLite package and atomic overwrite guards |
+| ACC-002 | Typed table/column definitions; single-column primary key, integer auto-increment, unique/nullability, column foreign keys and explicit delete actions; schema inspection | IMPLEMENTED — exact-head verification pending | AccessDatabaseService schema validation and Inspect; SQLite constraints |
+| ACC-003 | Parameterized row insert, transactional batch rollback, bounded paged reads and database integrity/foreign-key checks | IMPLEMENTED — exact-head verification pending | AccessDatabaseService.InsertRowsTransactionally, ReadRows and CheckIntegrity; no arbitrary caller-supplied SQL |
+
+Acceptance coverage includes SQL-injection-looking data preserved as a parameter value, related-table insert, foreign-key and unique-constraint rejection, all-or-nothing batch rollback, pagination, integrity/foreign-key checks, no-overwrite SHA-256 preservation, .accdb refusal and corrupt-file rejection.
+
+Compatibility boundary: the service supports only its own SQLite-backed .posdb container. It does not parse or write .accdb/.mdb, ACE/Jet metadata, Access SQL, saved queries, composite keys, forms, reports, macros, ODBC, multi-user hosting or the Access UI. Microsoft.Data.Sqlite transactions follow SQLite semantics and do not imply Access parity.
+
+The Access engine remains PARTIAL; do not mark ACC-001/ACC-002/ACC-003 fully complete based on this bounded subfeature.
