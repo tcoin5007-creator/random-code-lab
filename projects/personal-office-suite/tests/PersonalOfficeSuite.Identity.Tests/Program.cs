@@ -149,9 +149,9 @@ try
         "/api/v1/workspaces",
         new { name = "Research Workspace", slug = "research-workspace" },
         csrf))
-    createWorkspace.Headers.Add("Idempotency-Key", "workspace-create-request-0001");
-    using (var response = await ownerClient.SendAsync(createWorkspace))
     {
+        createWorkspace.Headers.Add("Idempotency-Key", "workspace-create-request-0001");
+        using var response = await ownerClient.SendAsync(createWorkspace);
         Require(response.StatusCode == HttpStatusCode.Created,
             $"Authenticated workspace creation should return 201; actual {(int)response.StatusCode}.");
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
@@ -191,8 +191,6 @@ try
             "An idempotency key reused with a different request must be rejected.");
     }
     Console.WriteLine("PASS: workspace creation is idempotent and conflicting key reuse is rejected.");
-
-es its Owner.");
 
     using (var list = await ownerClient.GetAsync("/api/v1/workspaces?page=1&pageSize=50"))
     {
