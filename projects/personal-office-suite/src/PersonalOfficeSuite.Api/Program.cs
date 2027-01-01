@@ -295,7 +295,7 @@ auth.MapPost("/bootstrap", async (
         ResourceType = "workspace",
         ResourceId = workspace.Id.ToString("D"),
         CorrelationId = httpContext.TraceIdentifier,
-        MetadataJson = "{"source":"initial-bootstrap"}"
+        MetadataJson = "{\"source\":\"initial-bootstrap\"}"
     });
 
     await database.SaveChangesAsync(cancellationToken);
@@ -382,7 +382,7 @@ auth.MapPost("/logout", async (
     }
 
     await signInManager.SignOutAsync();
-    httpContext.Response.Headers.CacheControl = "no-store";
+    httpContext.Response.Headers["Cache-Control"] = "no-store";
     return Results.NoContent();
 })
 .RequireAuthorization();
@@ -527,7 +527,7 @@ workspaces.MapPost("/", async (
         ResourceType = "workspace",
         ResourceId = workspace.Id.ToString("D"),
         CorrelationId = httpContext.TraceIdentifier,
-        MetadataJson = "{"source":"workspace-api"}"
+        MetadataJson = "{\"source\":\"workspace-api\"}"
     });
 
     try
