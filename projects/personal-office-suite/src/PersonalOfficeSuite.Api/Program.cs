@@ -403,12 +403,13 @@ var workspaces = app.MapGroup("/api/v1/workspaces")
 workspaces.MapGet("/", async Task<IResult> (
     ClaimsPrincipal principal,
     SuiteIdentityDbContext database,
+    UserManager<ApplicationUser> userManager,
     int? page,
     int? pageSize,
     CancellationToken cancellationToken) =>
 {
     if (!TryGetUserId(principal, out var userId)
-        || !await IsActiveUserAsync(database, userId, cancellationToken))
+        || !await IsActiveUserAsync(userManager, userId))
     {
         return Results.Unauthorized();
     }
@@ -449,10 +450,11 @@ workspaces.MapGet("/{workspaceId:guid}", async Task<IResult> (
     Guid workspaceId,
     ClaimsPrincipal principal,
     SuiteIdentityDbContext database,
+    UserManager<ApplicationUser> userManager,
     CancellationToken cancellationToken) =>
 {
     if (!TryGetUserId(principal, out var userId)
-        || !await IsActiveUserAsync(database, userId, cancellationToken))
+        || !await IsActiveUserAsync(userManager, userId))
     {
         return Results.Unauthorized();
     }
@@ -487,6 +489,7 @@ workspaces.MapPost("/", async Task<IResult> (
     CreateWorkspaceRequest request,
     ClaimsPrincipal principal,
     SuiteIdentityDbContext database,
+    UserManager<ApplicationUser> userManager,
     IAntiforgery antiforgery,
     CancellationToken cancellationToken) =>
 {
@@ -497,7 +500,7 @@ workspaces.MapPost("/", async Task<IResult> (
     }
 
     if (!TryGetUserId(principal, out var userId)
-        || !await IsActiveUserAsync(database, userId, cancellationToken))
+        || !await IsActiveUserAsync(userManager, userId))
     {
         return Results.Unauthorized();
     }
@@ -694,15 +697,20 @@ static bool IsValidEmail(string? email) =>
 static bool TryGetUserId(ClaimsPrincipal principal, out Guid userId) =>
     Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out userId);
 
-static Task<bool> IsActiveUserAsync(
-    SuiteIdentityDbContext database,
-    Guid userId,
-    CancellationToken cancellationToken) =>
-    database.Users.AnyAsync(
-        user => user.Id == userId
-            && !user.IsDisabled
-            && (user.LockoutEnd == null || user.LockoutEnd <= DateTimeOffset.UtcNow),
-        cancellationToken);
+static async Task<bool> IsActiveUserAsync(
+    UserManager<ApplicationUser> userManager,
+    Guid userId)
+{
+    var user = await userManager.FindByIdAsync(userId.ToString("D"));
+    if (user is null || user.IsDisabled)
+    {
+        return false;
+    }
+
+    // Read and evaluate lockout through the Identity store abstraction; this avoids
+    // relying on provider translation of nullable DateTimeOffset comparisons.
+    return !await userManager.IsLockedOutAsync(user);
+}
 
 static string ComputeWorkspaceRequestHash(string name, string? slug)
 {
