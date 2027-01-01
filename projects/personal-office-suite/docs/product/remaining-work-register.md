@@ -110,6 +110,15 @@ A release candidate is blocked unless all applicable gates below are satisfied:
 - [ ] XLSX/XLTX/ODS/CSV/PDF and legacy XLS import/export matrix with preservation and conversion-loss reports.
 - [ ] Formula bar, grid UI, selection, fill handle, multi-cell paste, undo/redo, keyboard navigation, accessibility and large-sheet virtualization.
 
+### Bounded Excel delivery slices — verified, not full feature completion
+
+| Delivery | Verified subset | Current evidence | Explicitly still open |
+|---|---|---|---|
+| PR #22 — XLSX worksheet/style/validation/base-table tranche | Worksheet lifecycle and scoped-name guardrails; cell styles and number formats; validation metadata; native table create/list/remove | Exact-head Excel/.NET/API/repository workflows plus Python matrix 3.10–3.13; five Excel executable PASS groups | General OOXML preservation, full styles/themes/conditional formatting, entry-time validation UI, complete reference graph, advanced table semantics |
+| PR #23 — advanced tables/filter/chart tranche | Table rename, row-only resize, built-in style flags, table-column rename; worksheet/table exact-value AutoFilter metadata; native column and line charts linked to sheet cells | Exact-head commit c8ca7f81...; three CI workflows passed; seven Excel executable PASS groups including new boundary regressions | Filter execution/row visibility; custom/date/dynamic filters/sort; totals/calculated columns/auto-expansion; chart caches/rendering/advanced families; Microsoft Excel rendering parity |
+
+These rows record evidence-backed bounded delivery only. They do not mark XLS-001, XLS-002, XLS-005, XLS-006 or XLS-008 complete as entire product capability groups. Keep the full-scope backlog below open until every listed sub-capability has its own implementation, tests and compatibility evidence.
+
 ### Excel calculation release gate
 - [ ] Formula engine passes grammar tests (valid/invalid expressions and edge cases).
 - [ ] Dependency graph passes DAG, dependency mutation, cycle and incremental recomputation tests.
@@ -248,7 +257,7 @@ Each pass must identify reviewer, exact commit SHA, test run URL, result and ope
 | Foundation and shared .NET API | PR #5 merged; API health/status/discovery, engine registry, contract and smoke checks run successfully on the current main lineage | No production authentication, database, object store, tenant security or deployment profile yet |
 | Word text slice + CLI | PR #5 merged and tested | Basic controlled DOCX text workflow only |
 | Word rich DOCX authoring | PR #10 merged; exact-head Word workflow passed on the transplanted source branch and PR #15 exact head passed the full Word workflow | Not full Word; advanced layout, multilevel lists, objects, full reference model, editor/review UX, proofing, collaboration, accessibility, legacy formats and Microsoft Word fidelity remain open |
-| Excel XLSX package slice | PR #7 merged; PR #22 verified and awaiting human review; stacked PR #23 adds advanced native tables, worksheet/table AutoFilter criteria and native column/line charts, currently pending exact-head CI and review | Both PRs are bounded package-level profiles; formula/UI parity, executed row filtering, chart rendering parity, advanced chart families, pivot analysis and broader OOXML preservation remain open |
+| Excel XLSX package slice | PR #7 baseline is merged; PR #22 and stacked PR #23 have passed their declared exact-head gates. PR #23 hardening head c8ca7f81c56d73605bf29398a00590167a857a49 passed Excel executable tests (7 PASS groups), .NET/API contracts and repository/documentation/isolation validation | Both delivery PRs remain open and unmerged. The delivered scopes are bounded package-level profiles; formula/UI parity, row-filter evaluation/visibility, chart rendering parity, advanced chart families, pivot analysis and broader OOXML preservation remain open |
 | Excel calculation kernel | PR #11 merged; parser/formula/package security and .NET/API/contract/repository checks passed on the current-main transplant | Bounded parser/function subset only; date/time, full coercion/locale, cross-sheet refs, named/structured refs, dynamic arrays, volatile/iterative behavior and differential conformance remain open |
 | Delivery register | PR #13 initial and PR #16 post-plugin refresh are merged; this PR refreshes the register after PR #18 storage delivery | Governance artifact only; it does not mark open product capabilities complete |
 | Plugin package manager v1 | PR #15 merged; exact-head plugin build, signature/security/lifecycle suite, full CLI keygen → pack → inspect → install → list → uninstall E2E, API/contract, repository validator, Word regression and existing Python tests passed | Packages remain InstalledDisabled; runtime/sandbox, permission enforcement, consent, update/rollback, remote repository, activation and cross-platform clean-install tests remain open |
@@ -256,8 +265,10 @@ Each pass must identify reviewer, exact commit SHA, test run URL, result and ope
 | PowerPoint / Outlook / OneNote / Access | Registered as planned engines | No executable engine yet |
 
 Current open delivery PRs:
-- [PR #22 — worksheet lifecycle, styles, data validation and base native tables](https://github.com/tcoin5007-creator/random-code-lab/pull/22) — Ready for review; exact-head CI passed; not merged.
-- [PR #23 — advanced native tables, AutoFilter and charts](https://github.com/tcoin5007-creator/random-code-lab/pull/23) — stacked on PR #22; exact-head CI and review pending.
+- [PR #22 — worksheet lifecycle, styles, data validation and base native tables](https://github.com/tcoin5007-creator/random-code-lab/pull/22) — Ready for review; exact-head Excel, .NET/API, repository-validation and Python 3.10–3.13 CI passed; not merged.
+- [PR #23 — advanced native tables, AutoFilter and charts](https://github.com/tcoin5007-creator/random-code-lab/pull/23) — Ready for review; stacked on PR #22; exact head c8ca7f81c56d73605bf29398a00590167a857a49; Excel, .NET/API and repository-validation CI passed; no external review threads; not merged.
+
+Merge sequence: merge PR #22 first, then retarget PR #23 to main, run the complete applicable CI set again on that new PR head, and merge PR #23 only after those checks pass. The project repository currently reports public; the owner’s explicit private-repository requirement must be satisfied before publishing this delivery to main.
 
 Useful merged PRs:
 - [PR #5 — foundation and initial Word engine](https://github.com/tcoin5007-creator/random-code-lab/pull/5)
