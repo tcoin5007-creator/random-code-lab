@@ -54,7 +54,7 @@ jobs:
           soffice --headless --convert-to pdf --outdir artifacts/powerpoint-pdf artifacts/powerpoint/presentation.pptx
           test -s artifacts/powerpoint-pdf/presentation.pdf
           pdfinfo artifacts/powerpoint-pdf/presentation.pdf | tee artifacts/powerpoint-pdf/pdfinfo.txt
-          grep -Eq '^Pages:[[:space:]]+1 artifacts/powerpoint-pdf/pdfinfo.txt
+          awk '/^Pages:/ { if ($2 != 1) exit 1; found = 1 } END { if (!found) exit 1 }' artifacts/powerpoint-pdf/pdfinfo.txt
       - name: Upload PPTX and independent render evidence
         if: always()
         uses: actions/upload-artifact@v4
