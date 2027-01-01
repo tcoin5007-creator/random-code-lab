@@ -7,6 +7,8 @@ import json
 import os
 import re
 import subprocess
+import shutil
+import tempfile
 import sys
 import time
 from pathlib import Path
@@ -34,6 +36,8 @@ def main() -> int:
     env = os.environ.copy()
     env["ASPNETCORE_URLS"] = BASE_URL
     env["ASPNETCORE_ENVIRONMENT"] = "Development"
+    data_directory = tempfile.mkdtemp(prefix="pos-api-smoke-")
+    env["POS_DATA_DIRECTORY"] = data_directory
 
     process = subprocess.Popen(
         ["dotnet", "run", "--configuration", "Release", "--no-build", "--no-launch-profile", "--project", str(PROJECT)],
@@ -66,7 +70,7 @@ def main() -> int:
             raise AssertionError(f"Unexpected status endpoint HTTP code: {status_code}")
         if status.get("productName") != "Personal Office Suite":
             raise AssertionError("API returned an unexpected product name.")
-        if status.get("phase") != "foundation-runtime":
+        if status.get("phase") != "workspace-runtime":
             raise AssertionError("API returned an unexpected phase.")
         engines = status.get("engines")
         if not isinstance(engines, list) or len(engines) != 6:
@@ -117,6 +121,7 @@ def main() -> int:
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait(timeout=5)
+        shutil.rmtree(data_directory, ignore_errors=True)
 
 
 if __name__ == "__main__":
