@@ -1,0 +1,67 @@
+name: Personal Office Suite PowerPoint Engine verification
+
+on:
+  push:
+    branches: ["pos/**"]
+    paths:
+      - "projects/personal-office-suite/src/PersonalOfficeSuite.PowerPoint/**"
+      - "projects/personal-office-suite/src/PersonalOfficeSuite.Core/**"
+      - "projects/personal-office-suite/tests/PersonalOfficeSuite.PowerPoint.Tests/**"
+      - ".github/workflows/personal-office-suite-powerpoint.yml"
+  pull_request:
+    branches: [main, "pos/**"]
+    paths:
+      - "projects/personal-office-suite/src/PersonalOfficeSuite.PowerPoint/**"
+      - "projects/personal-office-suite/src/PersonalOfficeSuite.Core/**"
+      - "projects/personal-office-suite/tests/PersonalOfficeSuite.PowerPoint.Tests/**"
+      - ".github/workflows/personal-office-suite-powerpoint.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pos-powerpoint-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pptx-roundtrip:
+    name: PPTX create, inspect, edit and validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: projects/personal-office-suite
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+      - name: Set up .NET 10 SDK
+        uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: "10.0.405"
+      - name: Build PowerPoint Engine tests
+        run: dotnet build tests/PersonalOfficeSuite.PowerPoint.Tests/PersonalOfficeSuite.PowerPoint.Tests.csproj --configuration Release
+      - name: Run PowerPoint Engine acceptance checks
+        run: dotnet run --project tests/PersonalOfficeSuite.PowerPoint.Tests/PersonalOfficeSuite.PowerPoint.Tests.csproj --configuration Release --no-build -- artifacts/powerpoint
+      - name: Install independent LibreOffice Impress renderer
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y libreoffice-impress poppler-utils
+          soffice --version
+          pdfinfo -v
+      - name: Open PPTX and render PDF through LibreOffice Impress
+        run: |
+          mkdir -p artifacts/powerpoint-pdf
+          soffice --headless --convert-to pdf --outdir artifacts/powerpoint-pdf artifacts/powerpoint/presentation.pptx
+          test -s artifacts/powerpoint-pdf/presentation.pdf
+          pdfinfo artifacts/powerpoint-pdf/presentation.pdf | tee artifacts/powerpoint-pdf/pdfinfo.txt
+          awk '/^Pages:/ { if ($2 != 1) exit 1; found = 1 } END { if (!found) exit 1 }' artifacts/powerpoint-pdf/pdfinfo.txt
+      - name: Upload PPTX and independent render evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: personal-office-suite-powerpoint-evidence
+          path: |
+            projects/personal-office-suite/artifacts/powerpoint
+            projects/personal-office-suite/artifacts/powerpoint-pdf
+          if-no-files-found: warn
+          retention-days: 14

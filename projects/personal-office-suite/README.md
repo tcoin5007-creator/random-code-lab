@@ -1,6 +1,6 @@
 # Personal Office Suite
 
-**Project status:** Phase 2 in progress — shared core, Word DOCX slices and initial Excel XLSX package slice  
+**Project status:** Phase 2 in progress — shared core, bounded Word/Excel engines and the first native PowerPoint PPTX slice under review  
 **Repository location:** `projects/personal-office-suite/`  
 **Repository:** `tcoin5007-creator/random-code-lab`
 
@@ -106,4 +106,4 @@ The project includes a minimal .NET 10 API host and independently scoped Word, E
 
 The shared storage module now has a separate content-addressed local resource store with immutable blobs, validated manifest inspection, version history, optimistic concurrency, idempotency, cancellation, path-safety and integrity checks. It is verified for a bounded single-host local profile, not the final multi-user store; SQLite/PostgreSQL, object storage, encryption, authorization, backup/restore and garbage collection remain open. See [the local resource store contract](docs/product/local-resource-store-first-slice.md). The plugin package manager provides signed .posplug packaging, offline RSA-PSS signing, trusted-key verification, bounded archive extraction, manifest/permission/dependency validation, local inventory and uninstall. The installed state is **InstalledDisabled**. It does not execute plugin payloads: a sandboxed runtime, permission broker, lifecycle supervisor, resource limits, consent UI and kill switch are still required before plugins can be activated. See [the plugin package contract](docs/product/plugin-package-contract.md).
 
-PowerPoint, Outlook, OneNote and Access remain planned. Shared identity, persistent workspaces, full file lifecycle, collaboration, synchronization, desktop shell and final installers remain incomplete. Product capabilities must be introduced with source, tests, documentation and compatibility evidence.
+PowerPoint now has a first native PPTX package slice in PR #24: create, inspect, add/remove slides with title/body text, OpenXmlValidator, bounded ZIP safety and atomic-failure tests. It remains a partial engine; arbitrary imported deck preservation, free-form shapes, media, charts, notes, masters/layout editing, transitions, animations, external rendering and format conversion are not delivered. Outlook, OneNote and Access remain planned with no executable engine yet. Shared identity, persistent workspaces, full file lifecycle, collaboration, synchronization, desktop shell and final installers remain incomplete. Product capabilities must be introduced with source, tests, documentation and compatibility evidence.
