@@ -135,7 +135,9 @@ public sealed class OutlookMessageService
             var part = attachments[zeroBasedIndex];
 
             using var output = new MemoryStream();
-            part.Content.DecodeTo(output);
+            var content = part.Content
+                ?? throw new OutlookMessageException("The selected MIME attachment has no content stream.");
+            content.DecodeTo(output);
             if (output.Length > MaximumAttachmentBytes)
                 throw new OutlookMessageException("Decoded attachment exceeds the supported size limit.");
             return output.ToArray();
@@ -155,7 +157,7 @@ public sealed class OutlookMessageService
         {
             Subject = definition.Subject,
             Date = definition.Date,
-            MessageId = MimeUtils.GenerateMessageId()
+            MessageId = $"{Guid.NewGuid():N}@personal-office-suite.invalid"
         };
         message.From.Add(ToMailbox(definition.From));
         AddRecipients(message.To, definition.To);
@@ -308,7 +310,7 @@ public sealed class OutlookMessageService
 
     private static IReadOnlyList<OutlookMailbox> ToMailboxes(InternetAddressList list) =>
         list.Mailboxes
-            .Select(mailbox => new OutlookMailbox(mailbox.Name, mailbox.Address))
+            .Select(mailbox => new OutlookMailbox(mailbox.Name ?? string.Empty, mailbox.Address))
             .ToArray();
 
     private static OutlookMailbox FromMailbox(MailboxAddress? mailbox) =>
