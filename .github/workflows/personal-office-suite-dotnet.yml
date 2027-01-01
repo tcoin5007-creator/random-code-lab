@@ -76,6 +76,7 @@ jobs:
         run: |
           dotnet restore src/PersonalOfficeSuite.Api/PersonalOfficeSuite.Api.csproj
           dotnet restore tests/PersonalOfficeSuite.ContractChecks/PersonalOfficeSuite.ContractChecks.csproj
+          dotnet restore tests/PersonalOfficeSuite.Identity.Tests/PersonalOfficeSuite.Identity.Tests.csproj
 
       - name: Build API
         run: dotnet build src/PersonalOfficeSuite.Api/PersonalOfficeSuite.Api.csproj --configuration Release --no-restore
@@ -85,6 +86,11 @@ jobs:
 
       - name: Run engine contract checks
         run: dotnet run --project tests/PersonalOfficeSuite.ContractChecks/PersonalOfficeSuite.ContractChecks.csproj --configuration Release --no-build
+
+      - name: Build and run identity and workspace integration tests
+        run: |
+          dotnet build tests/PersonalOfficeSuite.Identity.Tests/PersonalOfficeSuite.Identity.Tests.csproj --configuration Release --no-restore
+          dotnet run --project tests/PersonalOfficeSuite.Identity.Tests/PersonalOfficeSuite.Identity.Tests.csproj --configuration Release --no-build
 
       - name: Run API HTTP smoke test
         run: python scripts/smoke_test_api.py
