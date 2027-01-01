@@ -355,3 +355,20 @@ Exact integration head: `6e84e5195a992da45a2f8849518049e9aab8eda1` (PR #27). The
 | Repository/doc boundary (push on same head) | [53137949833](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53137949833) | PASS — project-boundary/catalog validation |
 
 These results establish the exact bounded slices in the PR stack on this integration head. They do not complete the full six applications, do not establish Microsoft Office parity, and do not replace human code review, security review, clean-machine deployment or the full release gates above.
+
+## Web Workspace — first API-backed dashboard slice
+
+PR #28 introduces the first React/Vite frontend foundation. It is a dashboard and capability catalog, not the complete suite UI.
+
+| Feature ID | Implemented subset | Status | Evidence boundary |
+|---|---|---|---|
+| WEB-001 | Responsive application shell, six-engine navigation, overview cards and engine detail pages backed by API discovery | IMPLEMENTED — exact-head CI pending | `apps/web/src/App.tsx`; live `/api/v1/system/status` and `/api/v1/engines` |
+| WEB-002 | Persian default, English switch, RTL/LTR direction, responsive sidebar and keyboard-visible focus states | IMPLEMENTED — exact-head CI pending | React language/direction state, skip link, native button navigation and responsive CSS |
+| WEB-003 | Read-only API client with JSON/content-type checks, same-origin credentials, no-store cache and explicit error/retry states | IMPLEMENTED — exact-head CI pending | `apps/web/src/api/client.ts`; API smoke test validates root and compiled assets |
+| WEB-004 | Reduced-motion CSS, responsive breakpoints, labeled controls, semantic headings, live error announcement and tested core color pairs | PARTIAL — full WCAG 2.2 AA audit remains open | Static source review and contrast check only; assistive technology, keyboard, zoom and screen-reader audits remain pending |
+
+The UI shows only the bounded capability slices in the feature catalog. It does not fabricate fallback data when the API is unavailable, and its editor actions remain disabled because document editing APIs, persistence and authorization are not yet implemented.
+
+The current frontend has no committed npm lockfile; the CI uses `npm install` with exact direct dependency versions. Reproducible dependency locking and software-supply-chain review are release blockers.
+
+Not implemented in this slice: authentication, account/workspace selection, document managers, real editors, upload/download, search indexing, recent files, version history, comments/collaboration, plugin permission/activation UI, background jobs, backup/restore and deployment wizard.
