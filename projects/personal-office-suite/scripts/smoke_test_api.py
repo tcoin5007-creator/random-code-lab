@@ -37,7 +37,7 @@ def main() -> int:
 
     process = subprocess.Popen(
         ["dotnet", "run", "--configuration", "Release", "--no-build", "--no-launch-profile", "--project", str(PROJECT)],
-        cwd=ROOT,
+        cwd=PROJECT.parent,
         env=env,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
