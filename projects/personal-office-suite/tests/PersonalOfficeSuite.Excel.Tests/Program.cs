@@ -864,6 +864,71 @@ try
     Require(filterService.ListWorksheetFilters(tablePath, "Data").Count == 0,
         "Clearing worksheet AutoFilter must remove only filter metadata.");
 
+    var chartService = new ExcelChartService();
+    var columnChart = chartService.CreateChart(
+        tablePath,
+        "Data",
+        "RevenueByRegion",
+        "A1:C3",
+        ExcelChartType.Column,
+        anchorColumn: 7,
+        anchorRow: 0);
+    Require(columnChart.SeriesCount == 2, "Column chart must create one series per numeric data column.");
+    var lineChart = chartService.CreateChart(
+        tablePath,
+        "Data",
+        "RevenueTrend",
+        "A1:C3",
+        ExcelChartType.Line,
+        anchorColumn: 16,
+        anchorRow: 0);
+    Require(lineChart.Type == ExcelChartType.Line, "Line chart type must be retained.");
+
+    var charts = chartService.ListCharts(tablePath, "Data");
+    Require(charts.Count == 2, "Worksheet chart inventory must list both native charts.");
+    Require(charts.Single(item => item.Name == "RevenueByRegion").Type == ExcelChartType.Column,
+        "Column chart type must round-trip.");
+    Require(charts.Single(item => item.Name == "RevenueTrend").Type == ExcelChartType.Line,
+        "Line chart type must round-trip.");
+    Require(charts.All(item => item.SeriesCount == 2),
+        "Each native chart must persist both data series.");
+    Require(charts.All(item => item.DataRange.Contains("$B$2:$B$3", StringComparison.Ordinal)),
+        "Chart series must reference worksheet source cells instead of embedding static images.");
+
+    using (var document = SpreadsheetDocument.Open(tablePath, false))
+    {
+        var workbook = document.WorkbookPart!;
+        var sheet = workbook.Workbook!.Sheets!.Elements<Sheet>().Single();
+        var worksheetPart = (WorksheetPart)workbook.GetPartById(sheet.Id!);
+        var drawingsPart = worksheetPart.DrawingsPart
+            ?? throw new InvalidOperationException("Chart worksheet must have a DrawingsPart.");
+        Require(drawingsPart.ChartParts.Count() == 2,
+            "Worksheet drawing relationships must own both native chart parts.");
+        Require(drawingsPart.WorksheetDrawing!.Descendants<Xdr.GraphicFrame>().Count() == 2,
+            "Chart anchors must contain two graphic frames.");
+    }
+
+    var beforeInvalidChart = HashFile(tablePath);
+    ExpectExcelException(
+        () => chartService.CreateChart(
+            tablePath, "Data", "BadChart", "A1:A3", ExcelChartType.Column),
+        "Chart source must include a category column and at least one numeric series.");
+    ExpectExcelException(
+        () => chartService.CreateChart(
+            tablePath, "Data", "BadChart", "A1:C3", (ExcelChartType)99),
+        "Unsupported chart types must be rejected.");
+    Require(HashFile(tablePath).SequenceEqual(beforeInvalidChart),
+        "Rejected chart creation must preserve the original workbook bytes.");
+
+    chartService.RemoveChart(tablePath, "Data", "RevenueByRegion");
+    Require(chartService.ListCharts(tablePath, "Data").Count == 1,
+        "Removing one chart must retain other worksheet charts.");
+    chartService.RemoveChart(tablePath, "Data", "RevenueTrend");
+    Require(chartService.ListCharts(tablePath, "Data").Count == 0,
+        "Removing the final chart must clear its chart inventory.");
+    Require(service.Validate(tablePath).Count == 0,
+        "Native charts, worksheet filters and advanced tables must pass OpenXmlValidator.");
+
     tableService.RemoveTable(tablePath, "Data", "SalesTable");
     Require(tableService.ListTables(tablePath).Count == 0, "Removed table must not remain in the table inventory.");
     Require(service.Validate(tablePath).Count == 0, "Workbook after table removal and AutoFilter operations must pass OpenXmlValidator.");
