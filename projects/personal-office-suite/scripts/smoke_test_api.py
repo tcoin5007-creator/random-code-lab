@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -21,6 +22,12 @@ def request_json(path: str) -> tuple[int, dict]:
     with urlopen(f"{BASE_URL}{path}", timeout=2) as response:
         payload = json.loads(response.read().decode("utf-8"))
         return response.status, payload
+
+
+def request_text(path: str) -> tuple[int, str, str]:
+    with urlopen(f"{BASE_URL}{path}", timeout=2) as response:
+        body = response.read().decode("utf-8")
+        return response.status, response.headers.get("Content-Type", ""), body
 
 
 def main() -> int:
@@ -78,7 +85,30 @@ def main() -> int:
         if len(discovered) != 6:
             raise AssertionError("The engine discovery endpoint returned an invalid catalog.")
 
-        print("PASS: liveness, system status and engine discovery endpoints.")
+        ui_status, ui_type, html = request_text("/")
+        if ui_status != 200 or "text/html" not in ui_type.lower():
+            raise AssertionError("The API host must serve the compiled workspace index at /.")
+        if '<div id="root"></div>' not in html:
+            raise AssertionError("The workspace HTML root element is missing.")
+
+        script_paths = re.findall(r'<script[^>]+src="([^"]+)"', html)
+        style_paths = re.findall(r'<link[^>]+href="([^"]+\\.css)"', html)
+        if not script_paths or not style_paths:
+            raise AssertionError("The compiled workspace JavaScript and CSS assets were not linked.")
+
+        script_path = script_paths[0]
+        style_path = style_paths[0]
+        if not script_path.startswith("/assets/") or not style_path.startswith("/assets/"):
+            raise AssertionError("Workspace assets must be served from same-origin /assets paths.")
+
+        _, script_type, script_body = request_text(script_path)
+        _, style_type, style_body = request_text(style_path)
+        if "javascript" not in script_type.lower() or "Personal Office Suite" not in script_body:
+            raise AssertionError("The compiled workspace JavaScript asset is missing or invalid.")
+        if "text/css" not in style_type.lower() or "prefers-reduced-motion" not in style_body:
+            raise AssertionError("The compiled workspace stylesheet or accessibility rules are missing.")
+
+        print("PASS: liveness, system status, engine discovery and compiled same-origin workspace assets.")
         return 0
     finally:
         process.terminate()
