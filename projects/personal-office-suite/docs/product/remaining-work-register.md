@@ -290,3 +290,18 @@ A feature is promoted only when its exact current PR head passes the relevant wo
 - A registered engine is not a complete application.
 - A signed package manager can build, verify and locally install a plugin package, but does not constitute a sandboxed execution runtime. The current release deliberately keeps installed plugins disabled.
 - A green workflow is not sufficient without reviewing its test coverage and artifacts.
+
+## PowerPoint Engine implementation snapshot — native PPTX first slice
+
+A native PPTX first slice has been added on `pos/powerpoint-engine-initial`. Its status remains **IMPLEMENTED pending exact-head CI and independent review**. Do not mark PPT-001 through PPT-003 or PPT-012 complete as whole capability groups.
+
+| Feature ID | Implemented subset | Evidence required | Remaining work |
+|---|---|---|---|
+| PPT-001 | Create/read a native text-only PPTX package, 16:9 metadata, ordered slide list, append slide | Exact-head PowerPoint executable tests and OpenXmlValidator | Open arbitrary package semantics, save/recovery, templates, versions, duplicate/reorder/delete/copy |
+| PPT-002 | Presentation/slide/slide-layout/slide-master/theme parts and ordered slide relationships | Package relationship, schema and reopen tests | Multiple/custom masters/layouts, sections, placeholders and full theme editing |
+| PPT-003 | Editable title and plain-text body shapes | Text save/reopen tests | Rich runs, bullets, tables, geometry, grouping, z-order, rotation and selection model |
+| PPT-012 | Bounded PPTX creation/read profile | Exact-head package validation | PPTX/PPTM/POTX/POTM, ODP, legacy PPT, import/export and fidelity-loss matrix |
+
+All other PowerPoint capabilities remain open: media, native charts, diagrams, transitions, animations, timing, speaker notes, presenter workflow, comments/review, accessibility, rendering, PDF/image/video export, full slide editor UX and cross-platform deployment. See [powerpoint-engine-first-slice.md](powerpoint-engine-first-slice.md).
+
+The dedicated workflow `.github/workflows/personal-office-suite-powerpoint.yml` is the exact-head build/test gate. A branch commit without a successful run is not verification.
