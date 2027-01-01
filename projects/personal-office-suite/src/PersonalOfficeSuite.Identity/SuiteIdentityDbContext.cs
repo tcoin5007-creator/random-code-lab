@@ -18,6 +18,14 @@ public sealed class SuiteIdentityDbContext(
 
     public DbSet<BootstrapState> BootstrapStates => Set<BootstrapState>();
 
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        configurationBuilder.Properties<DateTimeOffset>()
+            .HaveConversion<UtcDateTimeOffsetToTicksConverter>();
+        configurationBuilder.Properties<DateTimeOffset?>()
+            .HaveConversion<NullableUtcDateTimeOffsetToTicksConverter>();
+    }
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
