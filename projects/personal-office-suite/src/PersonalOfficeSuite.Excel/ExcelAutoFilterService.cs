@@ -451,6 +451,19 @@ public sealed class ExcelAutoFilterService
             && a.FirstColumn <= b.LastColumn && b.FirstColumn <= a.LastColumn;
     }
 
+    private static string NormalizeExisting(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)
+            || !string.Equals(Path.GetExtension(path), ".xlsx", StringComparison.OrdinalIgnoreCase))
+            throw new ExcelWorkbookException("Only .xlsx workbooks are supported by the AutoFilter service.");
+        var fullPath = Path.GetFullPath(path);
+        if (!File.Exists(fullPath))
+            throw new ExcelWorkbookException("Workbook does not exist.");
+        if (new FileInfo(fullPath).Length > 32L * 1024 * 1024)
+            throw new ExcelWorkbookException("Workbook exceeds the 32 MiB limit.");
+        return fullPath;
+    }
+
     private static string TemporaryPath(string path) =>
         Path.Combine(Path.GetDirectoryName(path)!, "." + Path.GetFileName(path) + "." + Guid.NewGuid().ToString("N") + ".tmp.xlsx");
 
