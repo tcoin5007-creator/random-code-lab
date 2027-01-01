@@ -350,8 +350,7 @@ public sealed class LocalResourceStore
                 total = checked(total + read);
                 if (total > options.MaximumBlobBytes)
                 {
-                    throw new ResourceStoreException(
-                        $"Resource content exceeds the {options.MaximumBlobBytes}-byte configured limit.");
+                    throw new ResourceSizeLimitException(options.MaximumBlobBytes);
                 }
 
                 hash.AppendData(buffer.AsSpan(0, read));
@@ -757,4 +756,15 @@ public sealed class ResourceIntegrityException : ResourceStoreException
 {
     public ResourceIntegrityException(string message) : base(message) { }
     public ResourceIntegrityException(string message, Exception innerException) : base(message, innerException) { }
+}
+
+public sealed class ResourceSizeLimitException : ResourceStoreException
+{
+    public ResourceSizeLimitException(long maximumBytes)
+        : base($"Resource content exceeds the configured {maximumBytes}-byte limit.")
+    {
+        MaximumBytes = maximumBytes;
+    }
+
+    public long MaximumBytes { get; }
 }
