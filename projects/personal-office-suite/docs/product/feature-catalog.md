@@ -279,3 +279,18 @@ Review-hardening regressions in exact head c8ca7f81... cover retaining AutoFilte
 Compatibility boundary: AutoFilter stores exact-value criteria but does not evaluate row visibility or hide/unhide rows. Charts reference source cells but the engine does not build full cached chart point collections or render chart previews. Only column and line chart families are supported; Microsoft Excel rendering parity is not claimed. Table resize changes only the final data row; no totals-row, calculated-column, formula-autofill, structured-reference rewrite, table expansion, advanced filter, or pivot behavior is included.
 
 PR #22 and PR #23 are both verified for their stated bounded scopes but remain open and unmerged. PR #23 is stacked on PR #22; merge order is #22 first, then retarget and revalidate #23 against main.
+
+## PowerPoint Engine implementation snapshot — native PPTX first slice
+
+The initial native PowerPoint implementation is present on branch `pos/powerpoint-engine-initial`. It remains **IMPLEMENTED pending exact-head CI and review** until the dedicated PowerPoint workflow and independent code review pass. This slice does not complete PPT-001, PPT-002, PPT-003 or PPT-012 as full capability groups.
+
+| Feature ID | Implemented subset | Status | Evidence boundary |
+|---|---|---|---|
+| PPT-001 | Create a native editable PPTX package; set title metadata and 16:9 slide size; read presentation metadata and ordered slide list; append a text-only slide using copy-on-write mutation | IMPLEMENTED pending exact-head CI | `PowerPointPresentationService`; executable PPTX lifecycle and atomic-failure tests |
+| PPT-002 | Construct presentation, slide, slide-layout, slide-master and theme package parts; generate ordered slide entries and text-box shapes | IMPLEMENTED pending exact-head CI | Open XML relationship and validator checks in PowerPoint test executable |
+| PPT-003 | Store slide title and up to six plain-text body paragraphs as editable PresentationML text shapes | IMPLEMENTED pending exact-head CI | Save/reopen text assertions; no rich text or shape editor |
+| PPT-012 | Create/read the documented native PPTX profile only | IMPLEMENTED pending exact-head CI | `DocumentFormat.OpenXml 3.5.1` package validation; no import/export fidelity matrix |
+
+**Compatibility boundary:** The initial implementation is text-only. It does not support media, charts, tables, animation, transitions, notes, comments, accessibility UI, PDF/image export, ODP, PPTM, POTX/POTM or legacy PPT. It does not claim Microsoft PowerPoint rendering parity. Unknown custom XML payload preservation is covered only for the tested AddSlide path, not for every possible unsupported package feature.
+
+The authoritative detail and acceptance criteria are in [powerpoint-engine-first-slice.md](powerpoint-engine-first-slice.md).
