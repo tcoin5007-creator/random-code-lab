@@ -306,8 +306,14 @@ public sealed class PowerPointPresentationService
         { Name = "Personal Office Suite" };
 
         var fonts = new D.FontScheme(
-            new D.MajorFont(new D.LatinFont { Typeface = "Arial" }),
-            new D.MinorFont(new D.LatinFont { Typeface = "Arial" }))
+            new D.MajorFont(
+                new D.LatinFont { Typeface = "Arial" },
+                new D.EastAsianFont { Typeface = "Arial" },
+                new D.ComplexScriptFont { Typeface = "Arial" }),
+            new D.MinorFont(
+                new D.LatinFont { Typeface = "Arial" },
+                new D.EastAsianFont { Typeface = "Arial" },
+                new D.ComplexScriptFont { Typeface = "Arial" }))
         { Name = "Personal Office Suite" };
 
         var fill = new D.SolidFill(new D.SchemeColor { Val = D.SchemeColorValues.PhColor });
