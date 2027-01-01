@@ -15,7 +15,7 @@ public static class EngineRegistry
             new("powerpoint", "PowerPoint Engine", "partial", "0.1", "Verified bounded PPTX creation, slide title/body text, inspection, append/remove and Open XML package-validation slice; arbitrary-deck editing, shapes, media, charts, layout authoring, transitions, rendering and interchange remain in progress."),
             new("outlook", "Outlook Engine", "partial", "0.1", "Verified bounded RFC 5322/MIME EML message creation, inspection, multipart alternatives and attachment round-trip; mailbox synchronization, provider connectors, calendar, contacts, tasks, rules and UI remain in progress."),
             new("onenote", "OneNote Engine", "planned", "0.1", "Notebook hierarchy, free-form pages, ink, tags and synchronization are registered but have no engine implementation yet."),
-            new("access", "Access Engine", "planned", "0.1", "Relational data, queries, forms and reports are registered but have no engine implementation yet.")
+            new("access", "Access Engine", "partial", "0.1", "Verified native .posdb SQLite-backed relational slice with typed table schema, primary/unique/foreign-key constraints, parameterized row writes, transactional rollback, paged reads and integrity checks; .accdb/.mdb, Access SQL parity, forms, reports and UI remain unsupported or in progress.")
         ]);
 
     public static IReadOnlyList<EngineDescriptor> GetAll() => Engines;
