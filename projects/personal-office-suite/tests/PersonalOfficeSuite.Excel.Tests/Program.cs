@@ -683,6 +683,83 @@ try
     Require(listedTables[0].Name == "RevenueTable", "Native table name must round-trip.");
     Require(listedTables[0].Range == "A1:C3", "Native table reference must round-trip.");
     Require(listedTables[0].TableStyle == "TableStyleMedium2", "Built-in table style must round-trip.");
+    Require(listedTables[0].ColumnDetails?.Count == 3,
+        "Native table inventory must expose complete column metadata.");
+
+    tableService.UpdateTableStyle(
+        tablePath,
+        "Data",
+        "RevenueTable",
+        "TableStyleDark3",
+        showFirstColumn: true,
+        showLastColumn: false,
+        showRowStripes: false,
+        showColumnStripes: true);
+    var styledTable = tableService.ListTables(tablePath).Single();
+    Require(styledTable.TableStyle == "TableStyleDark3", "Advanced table style update must persist.");
+    Require(styledTable.ShowFirstColumn && !styledTable.ShowLastColumn,
+        "First/last column emphasis flags must round-trip.");
+    Require(!styledTable.ShowRowStripes && styledTable.ShowColumnStripes,
+        "Row/column stripe flags must round-trip.");
+
+    tableService.RenameTableColumn(tablePath, "Data", "RevenueTable", 1, "Sales");
+    var renamedColumnTable = tableService.ListTables(tablePath).Single();
+    Require(renamedColumnTable.Columns.SequenceEqual(["Region", "Sales", "Revenue_2"]),
+        "Renaming a table column must update the table-column metadata.");
+    Require(renamedColumnTable.ColumnDetails?.Single(column => column.Index == 1).Name == "Sales",
+        "Renamed table column metadata must expose the new name.");
+    using (var document = SpreadsheetDocument.Open(tablePath, false))
+    {
+        var workbook = document.WorkbookPart!;
+        var sheet = workbook.Workbook!.Sheets!.Elements<Sheet>().Single();
+        var worksheetPart = (WorksheetPart)workbook.GetPartById(sheet.Id!);
+        var headerCell = worksheetPart.Worksheet!.Descendants<Cell>()
+            .Single(cell => cell.CellReference?.Value == "B1");
+        Require(headerCell.InlineString?.InnerText == "Sales",
+            "Renaming a table column must update its worksheet header cell.");
+    }
+
+    tableService.ResizeTable(tablePath, "Data", "RevenueTable", "A1:C4");
+    Require(tableService.ListTables(tablePath).Single().Range == "A1:C4",
+        "Table expansion must update the native table reference.");
+    using (var document = SpreadsheetDocument.Open(tablePath, false))
+    {
+        var workbook = document.WorkbookPart!;
+        var sheet = workbook.Workbook!.Sheets!.Elements<Sheet>().Single();
+        var worksheetPart = (WorksheetPart)workbook.GetPartById(sheet.Id!);
+        var table = worksheetPart.TableDefinitionParts.Single().Table!;
+        Require(table.AutoFilter?.Reference?.Value == "A1:C4",
+            "Resizing a table must keep its AutoFilter reference synchronized.");
+    }
+    tableService.ResizeTable(tablePath, "Data", "RevenueTable", "A1:C3");
+    Require(tableService.ListTables(tablePath).Single().Range == "A1:C3",
+        "Table shrinking must persist the normalized reference.");
+
+    var beforeInvalidResize = HashFile(tablePath);
+    ExpectExcelException(
+        () => tableService.ResizeTable(tablePath, "Data", "RevenueTable", "B1:D3"),
+        "Table resize must reject changes to the header row or column set.");
+    Require(HashFile(tablePath).SequenceEqual(beforeInvalidResize),
+        "Rejected table resize must preserve source workbook bytes.");
+    ExpectExcelException(
+        () => tableService.RenameTableColumn(tablePath, "Data", "RevenueTable", 1, "Region"),
+        "Duplicate table column names must be rejected.");
+    Require(HashFile(tablePath).SequenceEqual(beforeInvalidResize),
+        "Rejected table-column rename must preserve source workbook bytes.");
+
+    tableService.RenameTable(tablePath, "Data", "RevenueTable", "SalesTable");
+    Require(tableService.ListTables(tablePath).Single().Name == "SalesTable",
+        "Table rename must update Name and DisplayName metadata.");
+
+    using (var document = SpreadsheetDocument.Open(tablePath, false))
+    {
+        var workbook = document.WorkbookPart!;
+        var sheet = workbook.Workbook!.Sheets!.Elements<Sheet>().Single();
+        var worksheetPart = (WorksheetPart)workbook.GetPartById(sheet.Id!);
+        var table = worksheetPart.TableDefinitionParts.Single().Table!;
+        Require(table.Name?.Value == "SalesTable" && table.DisplayName?.Value == "SalesTable",
+            "Table rename must synchronize Name and DisplayName.");
+    }
 
     using (var document = SpreadsheetDocument.Open(tablePath, false))
     {
@@ -728,7 +805,22 @@ try
         HashFile(tablePath).SequenceEqual(beforeDefinedNameConflict),
         "Rejecting a table/defined-name collision must preserve the original workbook bytes.");
 
-    tableService.RemoveTable(tablePath, "Data", "RevenueTable");
+    var beforeTableNameConflict = HashFile(tablePath);
+    ExpectExcelException(
+        () => tableService.RenameTable(tablePath, "Data", "SalesTable", "ReservedTable"),
+        "Renaming a table to an existing defined name must be rejected.");
+    Require(HashFile(tablePath).SequenceEqual(beforeTableNameConflict),
+        "Rejected table rename due to a defined-name collision must preserve source bytes.");
+
+    service.SetFormula(tablePath, "Data", "D1", "SUM(SalesTable[Sales])");
+    var beforeReferencedTableRename = HashFile(tablePath);
+    ExpectExcelException(
+        () => tableService.RenameTable(tablePath, "Data", "SalesTable", "ArchivedSales"),
+        "Renaming a table referenced by a structured formula must be rejected.");
+    Require(HashFile(tablePath).SequenceEqual(beforeReferencedTableRename),
+        "Rejected structured-reference table rename must preserve source bytes.");
+
+    tableService.RemoveTable(tablePath, "Data", "SalesTable");
     Require(tableService.ListTables(tablePath).Count == 0, "Removed table must not remain in the table inventory.");
     Require(service.Validate(tablePath).Count == 0, "Workbook after table removal must pass OpenXmlValidator.");
     Console.WriteLine("PASS: native table creation, auto-filter relationship, unique headers, overlap and removal.");
