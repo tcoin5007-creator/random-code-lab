@@ -16,6 +16,8 @@ public sealed class SuiteIdentityDbContext(
 
     public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
 
+    public DbSet<WorkspaceDocument> WorkspaceDocuments => Set<WorkspaceDocument>();
+
     public DbSet<DatabaseSchemaVersion> DatabaseSchemaVersions => Set<DatabaseSchemaVersion>();
 
     public DbSet<BootstrapState> BootstrapStates => Set<BootstrapState>();
@@ -114,6 +116,32 @@ public sealed class SuiteIdentityDbContext(
             entity.HasOne(record => record.Actor)
                 .WithMany()
                 .HasForeignKey(record => record.ActorUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<WorkspaceDocument>(entity =>
+        {
+            entity.ToTable("WorkspaceDocuments");
+            entity.HasKey(document => document.Id);
+            entity.Property(document => document.EngineId).HasMaxLength(24).IsRequired();
+            entity.Property(document => document.ResourceId).HasMaxLength(64).IsRequired();
+            entity.Property(document => document.ResourceType).HasMaxLength(64).IsRequired();
+            entity.Property(document => document.Title).HasMaxLength(120).IsRequired();
+            entity.Property(document => document.FileName).HasMaxLength(255).IsRequired();
+            entity.Property(document => document.ContentType).HasMaxLength(127).IsRequired();
+            entity.Property(document => document.ContentSha256).HasMaxLength(64).IsRequired();
+            entity.Property(document => document.Status).HasMaxLength(24).IsRequired();
+            entity.Property(document => document.VersionToken).IsConcurrencyToken();
+            entity.HasIndex(document => new { document.WorkspaceId, document.ResourceId }).IsUnique();
+            entity.HasIndex(document => new { document.WorkspaceId, document.CreatedAtUtc });
+            entity.HasIndex(document => document.OwnerUserId);
+            entity.HasOne(document => document.Workspace)
+                .WithMany()
+                .HasForeignKey(document => document.WorkspaceId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(document => document.Owner)
+                .WithMany()
+                .HasForeignKey(document => document.OwnerUserId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
