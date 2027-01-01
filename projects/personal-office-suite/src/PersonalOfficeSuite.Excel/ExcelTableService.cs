@@ -8,6 +8,13 @@ using DocumentFormat.OpenXml.Validation;
 
 namespace PersonalOfficeSuite.Excel;
 
+public sealed record ExcelTableColumnInfo(
+    int Index,
+    uint Id,
+    string Name,
+    string? TotalsRowFunction,
+    string? TotalsRowLabel);
+
 public sealed record ExcelTableInfo(
     string Name,
     string DisplayName,
@@ -15,7 +22,14 @@ public sealed record ExcelTableInfo(
     string Range,
     int ColumnCount,
     IReadOnlyList<string> Columns,
-    string? TableStyle);
+    string? TableStyle,
+    bool ShowFirstColumn = false,
+    bool ShowLastColumn = false,
+    bool ShowRowStripes = true,
+    bool ShowColumnStripes = false,
+    int TotalsRowCount = 0,
+    bool TotalsRowShown = false,
+    IReadOnlyList<ExcelTableColumnInfo>? ColumnDetails = null);
 
 /// <summary>
 /// Creates, inventories and removes native SpreadsheetML tables (ListObjects).
@@ -156,14 +170,7 @@ public sealed class ExcelTableService
                 worksheet.Save();
                 workbook.Save();
 
-                result = new ExcelTableInfo(
-                    tableName,
-                    tableName,
-                    worksheetName,
-                    normalizedRange,
-                    headers.Count,
-                    headers,
-                    tableStyle);
+                result = BuildTableInfo(worksheetName, table);
             }
 
             ValidatePackage(temporary);
@@ -214,18 +221,7 @@ public sealed class ExcelTableService
                         ?? throw new ExcelWorkbookException("Table name is missing.");
                     var reference = table.Reference?.Value
                         ?? throw new ExcelWorkbookException("Table range is missing.");
-                    var columns = table.TableColumns?.Elements<TableColumn>()
-                        .Select(column => column.Name?.Value ?? string.Empty)
-                        .ToArray() ?? [];
-
-                    result.Add(new ExcelTableInfo(
-                        name,
-                        table.DisplayName?.Value ?? name,
-                        worksheetName,
-                        reference,
-                        columns.Length,
-                        columns,
-                        table.TableStyleInfo?.Name?.Value));
+                    result.Add(BuildTableInfo(worksheetName, table));
                 }
             }
 
@@ -243,6 +239,279 @@ public sealed class ExcelTableService
             throw new ExcelWorkbookException("Workbook table inventory failed.", exception);
         }
     }
+
+    /// <summary>Renames a table without silently breaking structured references.</summary>
+    public void RenameTable(string workbookPath, string worksheetName, string currentName, string newName)
+    {
+        ValidateTableName(newName);
+        MutateTable(workbookPath, worksheetName, currentName, (workbookPart, worksheetPart, _, tablePart, table) =>
+        {
+            if (string.Equals(currentName, newName, StringComparison.OrdinalIgnoreCase))
+                return;
+
+            EnsureTableNameAvailable(workbookPart, newName, tablePart);
+            if (HasStructuredReferences(workbookPart, currentName))
+                throw new ExcelWorkbookException(
+                    $"Table rename is blocked because formulas or defined names refer to '{currentName}'.");
+
+            table.Name = newName;
+            table.DisplayName = newName;
+        });
+    }
+
+    /// <summary>
+    /// Resizes the data region while preserving the header row and column set.
+    /// Table ranges with totals rows are rejected until their row semantics are explicitly supported.
+    /// </summary>
+    public void ResizeTable(string workbookPath, string worksheetName, string tableName, string newRange)
+    {
+        var normalizedRange = NormalizeRange(newRange);
+        var newBounds = ParseRange(normalizedRange);
+        MutateTable(workbookPath, worksheetName, tableName, (_, worksheetPart, worksheet, tablePart, table) =>
+        {
+            if ((table.TotalsRowCount?.Value ?? 0U) > 0U || table.TotalsRowShown?.Value == true)
+                throw new ExcelWorkbookException("Resizing tables with totals rows is not supported in this release.");
+
+            var oldReference = table.Reference?.Value
+                ?? throw new ExcelWorkbookException("Table reference is missing.");
+            var oldBounds = ParseRange(oldReference);
+            if (newBounds.FirstRow != oldBounds.FirstRow
+                || newBounds.FirstColumn != oldBounds.FirstColumn
+                || newBounds.LastColumn != oldBounds.LastColumn)
+                throw new ExcelWorkbookException(
+                    "Table resize may change only the final data row; header row and table columns must remain unchanged.");
+
+            var columns = newBounds.LastColumn - newBounds.FirstColumn + 1;
+            var cells = (long)(newBounds.LastRow - newBounds.FirstRow + 1) * columns;
+            if (newBounds.LastRow <= newBounds.FirstRow || cells > MaximumTableCells)
+                throw new ExcelWorkbookException("Resized table must include data rows and remain within 100,000 cells.");
+
+            foreach (var existingPart in worksheetPart.TableDefinitionParts.Where(part => !ReferenceEquals(part, tablePart)))
+            {
+                var existingReference = existingPart.Table?.Reference?.Value;
+                if (existingReference is not null && RangesOverlap(existingReference, normalizedRange))
+                    throw new ExcelWorkbookException("Resized table would overlap another native table.");
+            }
+
+            if (worksheet.Elements<MergeCells>().FirstOrDefault()?.Elements<MergeCell>().Any(merge =>
+                merge.Reference?.Value is { } reference && RangesOverlap(reference, normalizedRange)) == true)
+                throw new ExcelWorkbookException("Resized table cannot overlap merged cells.");
+
+            table.Reference = normalizedRange;
+            var filter = table.GetFirstChild<AutoFilter>();
+            if (filter is not null)
+                filter.Reference = normalizedRange;
+            else
+                table.InsertAt(new AutoFilter { Reference = normalizedRange }, 0);
+        });
+    }
+
+    /// <summary>Updates a built-in table style and its first/last column and banding flags.</summary>
+    public void UpdateTableStyle(
+        string workbookPath,
+        string worksheetName,
+        string tableName,
+        string tableStyle,
+        bool showFirstColumn = false,
+        bool showLastColumn = false,
+        bool showRowStripes = true,
+        bool showColumnStripes = false)
+    {
+        ValidateTableStyleName(tableStyle);
+        MutateTable(workbookPath, worksheetName, tableName, (_, _, _, _, table) =>
+        {
+            var style = table.GetFirstChild<TableStyleInfo>();
+            if (style is null)
+            {
+                style = new TableStyleInfo();
+                table.Append(style);
+            }
+
+            style.Name = tableStyle;
+            style.ShowFirstColumn = showFirstColumn;
+            style.ShowLastColumn = showLastColumn;
+            style.ShowRowStripes = showRowStripes;
+            style.ShowColumnStripes = showColumnStripes;
+        });
+    }
+
+    /// <summary>Renames one table column and its worksheet header cell without changing data cells.</summary>
+    public void RenameTableColumn(
+        string workbookPath,
+        string worksheetName,
+        string tableName,
+        int zeroBasedColumnIndex,
+        string newColumnName)
+    {
+        ValidateTableColumnName(newColumnName);
+        MutateTable(workbookPath, worksheetName, tableName, (workbookPart, _, worksheet, _, table) =>
+        {
+            var columns = table.TableColumns?.Elements<TableColumn>().ToArray() ?? [];
+            if (zeroBasedColumnIndex < 0 || zeroBasedColumnIndex >= columns.Length)
+                throw new ExcelWorkbookException("Table column index is outside the table.");
+            var target = columns[zeroBasedColumnIndex];
+            var oldName = target.Name?.Value
+                ?? throw new ExcelWorkbookException("Table column name is missing.");
+            if (string.Equals(oldName, newColumnName, StringComparison.OrdinalIgnoreCase))
+                return;
+            if (columns.Where((_, index) => index != zeroBasedColumnIndex).Any(column =>
+                string.Equals(column.Name?.Value, newColumnName, StringComparison.OrdinalIgnoreCase)))
+                throw new ExcelWorkbookException("Table column names must be unique case-insensitively.");
+            if (HasStructuredColumnReferences(workbookPart, oldName))
+                throw new ExcelWorkbookException(
+                    $"Column rename is blocked because formulas or defined names refer to structured column '{oldName}'.");
+
+            var tableRange = ParseRange(table.Reference?.Value
+                ?? throw new ExcelWorkbookException("Table reference is missing."));
+            var headerRow = FindRow(worksheet, tableRange.FirstRow);
+            var headerCell = FindCell(headerRow, tableRange.FirstColumn + zeroBasedColumnIndex, tableRange.FirstRow)
+                ?? throw new ExcelWorkbookException("Table header cell is missing.");
+
+            WriteInlineText(headerCell, newColumnName);
+            target.Name = newColumnName;
+        });
+    }
+
+    private void MutateTable(
+        string workbookPath,
+        string worksheetName,
+        string tableName,
+        Action<WorkbookPart, WorksheetPart, Worksheet, TableDefinitionPart, Table> mutation)
+    {
+        if (string.IsNullOrWhiteSpace(tableName))
+            throw new ExcelWorkbookException("Table name is required.");
+        var source = NormalizeExisting(workbookPath);
+        ValidatePackage(source);
+        var temporary = TemporaryPath(source);
+        try
+        {
+            File.Copy(source, temporary);
+            using (var document = SpreadsheetDocument.Open(
+                temporary, true, new OpenSettings { AutoSave = false, MaxCharactersInPart = MaximumXmlCharacters }))
+            {
+                var workbookPart = document.WorkbookPart
+                    ?? throw new ExcelWorkbookException("Workbook part is missing.");
+                var sheet = workbookPart.Workbook?.Sheets?.Elements<Sheet>().SingleOrDefault(item =>
+                    string.Equals(item.Name?.Value, worksheetName, StringComparison.Ordinal))
+                    ?? throw new ExcelWorkbookException("Worksheet was not found.");
+                var worksheetPart = workbookPart.GetPartById(sheet.Id?.Value
+                    ?? throw new ExcelWorkbookException("Worksheet relationship ID is missing.")) as WorksheetPart
+                    ?? throw new ExcelWorkbookException("Worksheet relationship is invalid.");
+                var worksheet = worksheetPart.Worksheet
+                    ?? throw new ExcelWorkbookException("Worksheet XML is missing.");
+                var tablePart = worksheetPart.TableDefinitionParts.SingleOrDefault(part =>
+                    string.Equals(part.Table?.Name?.Value, tableName, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(part.Table?.DisplayName?.Value, tableName, StringComparison.OrdinalIgnoreCase))
+                    ?? throw new ExcelWorkbookException($"Table '{tableName}' was not found on worksheet '{worksheetName}'.");
+                var table = tablePart.Table
+                    ?? throw new ExcelWorkbookException("Table definition part has no XML.");
+
+                mutation(workbookPart, worksheetPart, worksheet, tablePart, table);
+                table.Save();
+                worksheet.Save();
+                workbookPart.Workbook!.Save();
+            }
+
+            ValidatePackage(temporary);
+            File.Move(temporary, source, overwrite: true);
+        }
+        catch (ExcelWorkbookException) { throw; }
+        catch (Exception exception) when (
+            exception is IOException
+            or UnauthorizedAccessException
+            or OpenXmlPackageException
+            or InvalidOperationException
+            or ArgumentException
+            or OverflowException)
+        {
+            throw new ExcelWorkbookException("Table mutation failed; the original workbook was not replaced.", exception);
+        }
+        finally { TryDelete(temporary); }
+    }
+
+    private static void EnsureTableNameAvailable(WorkbookPart workbookPart, string newName, TableDefinitionPart excluded)
+    {
+        var duplicateTable = workbookPart.WorksheetParts
+            .SelectMany(part => part.TableDefinitionParts)
+            .Where(part => !ReferenceEquals(part, excluded))
+            .Any(part => string.Equals(part.Table?.Name?.Value, newName, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(part.Table?.DisplayName?.Value, newName, StringComparison.OrdinalIgnoreCase));
+        var duplicateDefinedName = workbookPart.Workbook?.DefinedNames?.Elements<DefinedName>().Any(name =>
+            string.Equals(name.Name?.Value, newName, StringComparison.OrdinalIgnoreCase)) == true;
+        if (duplicateTable || duplicateDefinedName)
+            throw new ExcelWorkbookException($"Table name '{newName}' is already in use by a table or defined name.");
+    }
+
+    private static bool HasStructuredReferences(WorkbookPart workbookPart, string tableName)
+    {
+        var pattern = new Regex($@"(?<![A-Za-z0-9_.]){Regex.Escape(tableName)}\\s*\\[",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        var formulas = workbookPart.WorksheetParts
+            .SelectMany(part => part.Worksheet?.Descendants<CellFormula>() ?? [])
+            .Select(formula => formula.Text ?? string.Empty)
+            .Concat(workbookPart.Workbook?.DefinedNames?.Elements<DefinedName>()
+                .Select(name => name.Text ?? string.Empty) ?? []);
+        return formulas.Any(formula => pattern.IsMatch(formula));
+    }
+
+    private static bool HasStructuredColumnReferences(WorkbookPart workbookPart, string columnName)
+    {
+        var pattern = new Regex($@"\\[{Regex.Escape(columnName)}\\]",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        var formulas = workbookPart.WorksheetParts
+            .SelectMany(part => part.Worksheet?.Descendants<CellFormula>() ?? [])
+            .Select(formula => formula.Text ?? string.Empty)
+            .Concat(workbookPart.Workbook?.DefinedNames?.Elements<DefinedName>()
+                .Select(name => name.Text ?? string.Empty) ?? []);
+        return formulas.Any(formula => pattern.IsMatch(formula));
+    }
+
+    private static ExcelTableInfo BuildTableInfo(string worksheetName, Table table)
+    {
+        var details = table.TableColumns?.Elements<TableColumn>()
+            .Select((column, index) => new ExcelTableColumnInfo(
+                index,
+                column.Id?.Value ?? (uint)(index + 1),
+                column.Name?.Value ?? string.Empty,
+                column.TotalsRowFunction?.InnerText,
+                column.TotalsRowLabel?.Value))
+            .ToArray() ?? [];
+        var style = table.TableStyleInfo;
+        return new ExcelTableInfo(
+            table.Name?.Value ?? table.DisplayName?.Value ?? string.Empty,
+            table.DisplayName?.Value ?? table.Name?.Value ?? string.Empty,
+            worksheetName,
+            table.Reference?.Value ?? string.Empty,
+            details.Length,
+            details.Select(column => column.Name).ToArray(),
+            style?.Name?.Value,
+            style?.ShowFirstColumn?.Value ?? false,
+            style?.ShowLastColumn?.Value ?? false,
+            style?.ShowRowStripes?.Value ?? true,
+            style?.ShowColumnStripes?.Value ?? false,
+            checked((int)(table.TotalsRowCount?.Value ?? 0U)),
+            table.TotalsRowShown?.Value ?? false,
+            details);
+    }
+
+    private static void ValidateTableColumnName(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name.Length > 255 || name.Any(char.IsControl))
+            throw new ExcelWorkbookException("Table column name must be non-empty, at most 255 characters, and contain no control characters.");
+    }
+
+    private static void WriteInlineText(Cell cell, string value)
+    {
+        cell.CellFormula = null;
+        cell.CellValue = null;
+        cell.DataType = CellValues.InlineString;
+        cell.InlineString = new InlineString(new Text(value) { Space = SpaceProcessingModeValues.Preserve });
+    }
+
+    private static Row FindRow(Worksheet worksheet, int rowIndex) =>
+        worksheet.GetFirstChild<SheetData>()?.Elements<Row>()
+            .SingleOrDefault(row => row.RowIndex?.Value == (uint)rowIndex)
+        ?? throw new ExcelWorkbookException("Worksheet header row is missing.");
 
     public void RemoveTable(string workbookPath, string worksheetName, string tableName)
     {
