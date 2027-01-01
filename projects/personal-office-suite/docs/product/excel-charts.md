@@ -17,7 +17,7 @@ Source contract:
 - Remaining columns contain numeric literals or formula cells.
 - Each data column becomes one chart series whose categories and values reference worksheet cells through SpreadsheetML chart formulas.
 - Up to 16 series, 1,000 data points per series and 10,000 cells in the overall source range.
-- The drawing anchor is bounded to the worksheet grid; charts are connected through Worksheet Drawing, DrawingsPart and ChartPart relationships.
+- The drawing anchor is bounded to the worksheet grid using overflow-safe coordinate arithmetic; charts are connected through Worksheet Drawing, DrawingsPart and ChartPart relationships.
 
 Operations:
 - Create chart with a stable worksheet-scoped name and a two-cell drawing anchor.

@@ -17,7 +17,7 @@
 - Rename is rejected when workbook formulas or defined names contain structured references to the old table name.
 - Column rename is rejected when formulas or defined names contain a reference to the old structured column token.
 - Resize may only change the final data row. The header row and number/identity of columns cannot be changed by this API.
-- Resize rejects totals-row tables, merged-cell overlap, overlap with another table and ranges exceeding the 100,000-cell bound.
+- Resize rejects totals-row tables, merged-cell overlap, overlap with another table or a worksheet-level AutoFilter, and ranges exceeding the 100,000-cell bound.
 - Table/column mutation uses a same-directory temporary copy, preflight validation and OpenXmlValidator before replacing the original file. Rejected operations preserve source bytes.
 
 ## Current limits

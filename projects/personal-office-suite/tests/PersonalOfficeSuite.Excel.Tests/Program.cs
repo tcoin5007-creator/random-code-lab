@@ -833,9 +833,23 @@ try
     filterService.ClearTableColumnFilter(tablePath, "Data", "SalesTable", 0);
     Require(filterService.ListTableFilters(tablePath, "Data", "SalesTable").Single().Columns.Count == 1,
         "Clearing one table column filter must preserve other column filters.");
+    filterService.ClearTableColumnFilter(tablePath, "Data", "SalesTable", 1);
+    var clearedTableFilters = filterService.ListTableFilters(tablePath, "Data", "SalesTable").Single();
+    Require(clearedTableFilters.Columns.Count == 0 && clearedTableFilters.Range == "A1:C3",
+        "Clearing the final table criterion must retain the native AutoFilter range and its empty definition.");
+    filterService.ApplyTableValueFilter(tablePath, "Data", "SalesTable", 1, ["100"]);
     filterService.ClearTableAutoFilter(tablePath, "Data", "SalesTable");
     Require(filterService.ListTableFilters(tablePath, "Data", "SalesTable").Count == 0,
         "Clearing table AutoFilter must remove only filter metadata.");
+
+    filterService.SetWorksheetAutoFilter(tablePath, "Data", "A5:C7");
+    var beforeFilterOverlapResize = HashFile(tablePath);
+    ExpectExcelException(
+        () => tableService.ResizeTable(tablePath, "Data", "SalesTable", "A1:C6"),
+        "A table resize must not overlap a worksheet-level AutoFilter.");
+    Require(HashFile(tablePath).SequenceEqual(beforeFilterOverlapResize),
+        "Rejecting a table/worksheet AutoFilter overlap must preserve source bytes.");
+    filterService.ClearWorksheetAutoFilter(tablePath, "Data");
 
     service.SetText(tablePath, "Data", "E1", "Status");
     service.SetText(tablePath, "Data", "F1", "Desk");
@@ -867,6 +881,11 @@ try
     filterService.ClearWorksheetColumnFilter(tablePath, "Data", 0);
     Require(filterService.ListWorksheetFilters(tablePath, "Data").Single().Columns.Count == 1,
         "Clearing a worksheet column filter must retain other filter criteria.");
+    filterService.ClearWorksheetColumnFilter(tablePath, "Data", 1);
+    var clearedWorksheetFilters = filterService.ListWorksheetFilters(tablePath, "Data").Single();
+    Require(clearedWorksheetFilters.Columns.Count == 0 && clearedWorksheetFilters.Range == "E1:F3",
+        "Clearing the final worksheet criterion must retain the configured AutoFilter range.");
+    filterService.ApplyWorksheetValueFilter(tablePath, "Data", 0, ["Open"]);
     filterService.ClearWorksheetAutoFilter(tablePath, "Data");
     Require(filterService.ListWorksheetFilters(tablePath, "Data").Count == 0,
         "Clearing worksheet AutoFilter must remove only filter metadata.");
@@ -924,6 +943,16 @@ try
         () => chartService.CreateChart(
             tablePath, "Data", "BadChart", "A1:C3", (ExcelChartType)99),
         "Unsupported chart types must be rejected.");
+    ExpectExcelException(
+        () => chartService.CreateChart(
+            tablePath, "Data", "OverflowColumn", "A1:C3", ExcelChartType.Column,
+            anchorColumn: int.MaxValue),
+        "Chart anchor column arithmetic must reject integer overflow.");
+    ExpectExcelException(
+        () => chartService.CreateChart(
+            tablePath, "Data", "OverflowRow", "A1:C3", ExcelChartType.Column,
+            anchorRow: int.MaxValue),
+        "Chart anchor row arithmetic must reject integer overflow.");
     Require(HashFile(tablePath).SequenceEqual(beforeInvalidChart),
         "Rejected chart creation must preserve the original workbook bytes.");
 

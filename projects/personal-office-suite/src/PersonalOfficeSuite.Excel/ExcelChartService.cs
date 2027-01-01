@@ -477,8 +477,11 @@ public sealed class ExcelChartService
 
     private static void ValidateAnchor(int column, int row, int widthColumns, int heightRows)
     {
+        // Validate the extents before subtracting so even Int32.MaxValue inputs cannot wrap.
         if (column < 0 || row < 0 || widthColumns < 2 || heightRows < 2
-            || column + widthColumns > 16_384 || row + heightRows > 1_048_576)
+            || widthColumns > 16_384 || heightRows > 1_048_576
+            || column > 16_384 - widthColumns
+            || row > 1_048_576 - heightRows)
             throw new ExcelWorkbookException("Chart anchor must remain within the worksheet grid and have a visible positive size.");
     }
 

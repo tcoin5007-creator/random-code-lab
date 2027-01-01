@@ -12,6 +12,7 @@ The AutoFilter service stores native SpreadsheetML filter metadata for:
 - Include-blanks flag for a value filter.
 - Inventory of filter range, column indexes, allowed values and blank behavior.
 - Clear one column's criterion or clear all filter metadata while retaining the table or worksheet data.
+- Clearing the final column criterion retains the configured AutoFilter range with an empty filter definition; the explicit clear-all operations remove that definition.
 
 The API distinguishes a worksheet AutoFilter from a table's own AutoFilter relationship. A worksheet AutoFilter range is rejected if it overlaps a native table; table-level filter methods target the table's filter metadata.
 

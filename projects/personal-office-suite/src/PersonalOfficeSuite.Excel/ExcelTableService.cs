@@ -286,6 +286,12 @@ public sealed class ExcelTableService
             if (newBounds.LastRow <= newBounds.FirstRow || cells > MaximumTableCells)
                 throw new ExcelWorkbookException("Resized table must include data rows and remain within 100,000 cells.");
 
+            var worksheetAutoFilter = worksheet.Elements<AutoFilter>().FirstOrDefault();
+            if (worksheetAutoFilter?.Reference?.Value is { } worksheetFilterReference
+                && RangesOverlap(worksheetFilterReference, normalizedRange))
+                throw new ExcelWorkbookException(
+                    "Resized table cannot overlap a worksheet-level AutoFilter range.");
+
             foreach (var existingPart in worksheetPart.TableDefinitionParts.Where(part => !ReferenceEquals(part, tablePart)))
             {
                 var existingReference = existingPart.Table?.Reference?.Value;

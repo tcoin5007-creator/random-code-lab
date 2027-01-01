@@ -181,9 +181,9 @@ public sealed class ExcelAutoFilterService
             var (_, _, worksheet) = GetWorksheet(workbookPart, worksheetName);
             var filter = worksheet.Elements<AutoFilter>().FirstOrDefault()
                 ?? throw new ExcelWorkbookException("Worksheet AutoFilter range has not been configured.");
+            // Keep the AutoFilter range even when the final criterion is removed.
+            // Removing all filter metadata is the responsibility of ClearWorksheetAutoFilter.
             RemoveColumnFilter(filter, zeroBasedColumnIndex);
-            if (!filter.Elements<FilterColumn>().Any())
-                filter.Remove();
             worksheet.Save();
         });
     }
@@ -210,9 +210,9 @@ public sealed class ExcelAutoFilterService
                 ?? throw new ExcelWorkbookException("Table definition XML is missing.");
             var filter = table.GetFirstChild<AutoFilter>()
                 ?? throw new ExcelWorkbookException("Table AutoFilter does not exist.");
+            // Keep the table's AutoFilter element/range after the last criterion is cleared.
+            // ClearTableAutoFilter explicitly removes the filter definition.
             RemoveColumnFilter(filter, zeroBasedColumnIndex);
-            if (!filter.Elements<FilterColumn>().Any())
-                filter.Remove();
             table.Save();
         });
     }
