@@ -259,3 +259,23 @@ The bounded operations below passed the PR #22 exact-head Excel, .NET/API, repos
 Evidence: PR #22 (POS-EXCEL-0004) exact-head workflows; the Excel test executable reports successful XLSX creation/value/formula storage, worksheet lifecycle/active-tab recovery, style/number-format round-trip, data-validation round-trip and native-table creation/removal.
 
 Limits: no conditional formatting, themes, data bars, icon sets, color scales, full style inheritance, user-entry-time validation UI, named-list resolution, calculated table columns, structured-reference rewriting, totals rows, table expansion or complete Excel-specific behavior. Native table creation rejects table/table and table/defined-name collisions rather than attempting implicit renaming. Worksheet rename/delete remain conservative and do not claim complete reference-graph rewriting.
+
+## Excel Engine implementation snapshot — advanced tables, AutoFilter and native charts
+
+The PR #23 tranche is VERIFIED for the bounded package-level contract on exact head c8ca7f81c56d73605bf29398a00590167a857a49. Its three exact-head workflows passed after review-driven hardening: Excel XLSX executable acceptance tests, .NET/API contracts and HTTP smoke test, and repository/documentation/isolation validation. The exact Excel test executable reported seven PASS groups. This does not complete any parent Excel capability group or establish general workbook fidelity.
+
+| Feature ID | Implemented subset | Status | Evidence boundary |
+|---|---|---|---|
+| XLS-005 | Rename native tables; bounded final-data-row resize with table AutoFilter synchronization; built-in table-style flags; column/header rename with structured-reference guard; worksheet/table AutoFilter metadata with exact-value multi-column criteria, include-blanks, inventory and clear semantics | VERIFIED for the bounded PR #23 profile | Exact-head Excel executable: advanced table, AutoFilter, overlap and atomic-failure regression groups; OpenXmlValidator after mutations |
+| XLS-008 | Native editable column and line charts; Worksheet Drawing/DrawingsPart/ChartPart relationships; series formulas linked to worksheet source cells; chart inventory and isolated removal; bounded source and overflow-safe drawing-anchor validation | VERIFIED for the bounded PR #23 profile | Exact-head Excel executable: chart relationship, source formula, multiple-chart, removal, invalid-input and source-byte-preservation checks |
+
+Exact-head CI evidence:
+- Excel Engine verification — [run 53131079426](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53131079426) — success; seven executable PASS groups.
+- .NET/API verification — [run 53131079404](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53131079404) — success; API build, contract checks and HTTP smoke test.
+- Repository/documentation validation — [run 53131079388](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53131079388) — success; 88 unique feature IDs and all 16 changed paths within the approved project boundary.
+
+Review-hardening regressions in exact head c8ca7f81... cover retaining AutoFilter range metadata after clearing the final column criterion, rejecting table resize into worksheet-level AutoFilter ranges without changing source bytes, and rejecting chart anchor coordinates that would overflow integer arithmetic.
+
+Compatibility boundary: AutoFilter stores exact-value criteria but does not evaluate row visibility or hide/unhide rows. Charts reference source cells but the engine does not build full cached chart point collections or render chart previews. Only column and line chart families are supported; Microsoft Excel rendering parity is not claimed. Table resize changes only the final data row; no totals-row, calculated-column, formula-autofill, structured-reference rewrite, table expansion, advanced filter, or pivot behavior is included.
+
+PR #22 and PR #23 are both verified for their stated bounded scopes but remain open and unmerged. PR #23 is stacked on PR #22; merge order is #22 first, then retarget and revalidate #23 against main.

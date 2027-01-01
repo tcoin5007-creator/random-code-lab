@@ -683,6 +683,83 @@ try
     Require(listedTables[0].Name == "RevenueTable", "Native table name must round-trip.");
     Require(listedTables[0].Range == "A1:C3", "Native table reference must round-trip.");
     Require(listedTables[0].TableStyle == "TableStyleMedium2", "Built-in table style must round-trip.");
+    Require(listedTables[0].ColumnDetails?.Count == 3,
+        "Native table inventory must expose complete column metadata.");
+
+    tableService.UpdateTableStyle(
+        tablePath,
+        "Data",
+        "RevenueTable",
+        "TableStyleDark3",
+        showFirstColumn: true,
+        showLastColumn: false,
+        showRowStripes: false,
+        showColumnStripes: true);
+    var styledTable = tableService.ListTables(tablePath).Single();
+    Require(styledTable.TableStyle == "TableStyleDark3", "Advanced table style update must persist.");
+    Require(styledTable.ShowFirstColumn && !styledTable.ShowLastColumn,
+        "First/last column emphasis flags must round-trip.");
+    Require(!styledTable.ShowRowStripes && styledTable.ShowColumnStripes,
+        "Row/column stripe flags must round-trip.");
+
+    tableService.RenameTableColumn(tablePath, "Data", "RevenueTable", 1, "Sales");
+    var renamedColumnTable = tableService.ListTables(tablePath).Single();
+    Require(renamedColumnTable.Columns.SequenceEqual(["Region", "Sales", "Revenue_2"]),
+        "Renaming a table column must update the table-column metadata.");
+    Require(renamedColumnTable.ColumnDetails?.Single(column => column.Index == 1).Name == "Sales",
+        "Renamed table column metadata must expose the new name.");
+    using (var document = SpreadsheetDocument.Open(tablePath, false))
+    {
+        var workbook = document.WorkbookPart!;
+        var sheet = workbook.Workbook!.Sheets!.Elements<Sheet>().Single();
+        var worksheetPart = (WorksheetPart)workbook.GetPartById(sheet.Id!);
+        var headerCell = worksheetPart.Worksheet!.Descendants<Cell>()
+            .Single(cell => cell.CellReference?.Value == "B1");
+        Require(headerCell.InlineString?.InnerText == "Sales",
+            "Renaming a table column must update its worksheet header cell.");
+    }
+
+    tableService.ResizeTable(tablePath, "Data", "RevenueTable", "A1:C4");
+    Require(tableService.ListTables(tablePath).Single().Range == "A1:C4",
+        "Table expansion must update the native table reference.");
+    using (var document = SpreadsheetDocument.Open(tablePath, false))
+    {
+        var workbook = document.WorkbookPart!;
+        var sheet = workbook.Workbook!.Sheets!.Elements<Sheet>().Single();
+        var worksheetPart = (WorksheetPart)workbook.GetPartById(sheet.Id!);
+        var table = worksheetPart.TableDefinitionParts.Single().Table!;
+        Require(table.AutoFilter?.Reference?.Value == "A1:C4",
+            "Resizing a table must keep its AutoFilter reference synchronized.");
+    }
+    tableService.ResizeTable(tablePath, "Data", "RevenueTable", "A1:C3");
+    Require(tableService.ListTables(tablePath).Single().Range == "A1:C3",
+        "Table shrinking must persist the normalized reference.");
+
+    var beforeInvalidResize = HashFile(tablePath);
+    ExpectExcelException(
+        () => tableService.ResizeTable(tablePath, "Data", "RevenueTable", "B1:D3"),
+        "Table resize must reject changes to the header row or column set.");
+    Require(HashFile(tablePath).SequenceEqual(beforeInvalidResize),
+        "Rejected table resize must preserve source workbook bytes.");
+    ExpectExcelException(
+        () => tableService.RenameTableColumn(tablePath, "Data", "RevenueTable", 1, "Region"),
+        "Duplicate table column names must be rejected.");
+    Require(HashFile(tablePath).SequenceEqual(beforeInvalidResize),
+        "Rejected table-column rename must preserve source workbook bytes.");
+
+    tableService.RenameTable(tablePath, "Data", "RevenueTable", "SalesTable");
+    Require(tableService.ListTables(tablePath).Single().Name == "SalesTable",
+        "Table rename must update Name and DisplayName metadata.");
+
+    using (var document = SpreadsheetDocument.Open(tablePath, false))
+    {
+        var workbook = document.WorkbookPart!;
+        var sheet = workbook.Workbook!.Sheets!.Elements<Sheet>().Single();
+        var worksheetPart = (WorksheetPart)workbook.GetPartById(sheet.Id!);
+        var table = worksheetPart.TableDefinitionParts.Single().Table!;
+        Require(table.Name?.Value == "SalesTable" && table.DisplayName?.Value == "SalesTable",
+            "Table rename must synchronize Name and DisplayName.");
+    }
 
     using (var document = SpreadsheetDocument.Open(tablePath, false))
     {
@@ -699,7 +776,7 @@ try
     }
 
     ExpectExcelException(
-        () => tableService.CreateTable(tablePath, "Data", "RevenueTable", "E1:F3"),
+        () => tableService.CreateTable(tablePath, "Data", "SalesTable", "E1:F3"),
         "Duplicate table names must be rejected workbook-wide.");
     ExpectExcelException(
         () => tableService.CreateTable(tablePath, "Data", "SecondTable", "B2:C3"),
@@ -728,10 +805,172 @@ try
         HashFile(tablePath).SequenceEqual(beforeDefinedNameConflict),
         "Rejecting a table/defined-name collision must preserve the original workbook bytes.");
 
-    tableService.RemoveTable(tablePath, "Data", "RevenueTable");
+    var beforeTableNameConflict = HashFile(tablePath);
+    ExpectExcelException(
+        () => tableService.RenameTable(tablePath, "Data", "SalesTable", "ReservedTable"),
+        "Renaming a table to an existing defined name must be rejected.");
+    Require(HashFile(tablePath).SequenceEqual(beforeTableNameConflict),
+        "Rejected table rename due to a defined-name collision must preserve source bytes.");
+
+    service.SetFormula(tablePath, "Data", "D1", "SUM(SalesTable[Sales])");
+    var beforeReferencedTableRename = HashFile(tablePath);
+    ExpectExcelException(
+        () => tableService.RenameTable(tablePath, "Data", "SalesTable", "ArchivedSales"),
+        "Renaming a table referenced by a structured formula must be rejected.");
+    Require(HashFile(tablePath).SequenceEqual(beforeReferencedTableRename),
+        "Rejected structured-reference table rename must preserve source bytes.");
+
+    var filterService = new ExcelAutoFilterService();
+    filterService.ApplyTableValueFilter(tablePath, "Data", "SalesTable", 0, ["North"]);
+    filterService.ApplyTableValueFilter(tablePath, "Data", "SalesTable", 1, ["100", "200"]);
+    var tableFilters = filterService.ListTableFilters(tablePath, "Data", "SalesTable").Single();
+    Require(tableFilters.Range == "A1:C3", "Table AutoFilter must retain the native table range.");
+    Require(tableFilters.Columns.Count == 2, "Multiple table column filters must coexist.");
+    Require(tableFilters.Columns.Single(item => item.ColumnIndex == 0).Values.SequenceEqual(["North"]),
+        "Table exact-value filter criteria must round-trip.");
+    Require(tableFilters.Columns.Single(item => item.ColumnIndex == 1).Values.SequenceEqual(["100", "200"]),
+        "Table filter values must be stored in the selected column.");
+    filterService.ClearTableColumnFilter(tablePath, "Data", "SalesTable", 0);
+    Require(filterService.ListTableFilters(tablePath, "Data", "SalesTable").Single().Columns.Count == 1,
+        "Clearing one table column filter must preserve other column filters.");
+    filterService.ClearTableColumnFilter(tablePath, "Data", "SalesTable", 1);
+    var clearedTableFilters = filterService.ListTableFilters(tablePath, "Data", "SalesTable").Single();
+    Require(clearedTableFilters.Columns.Count == 0 && clearedTableFilters.Range == "A1:C3",
+        "Clearing the final table criterion must retain the native AutoFilter range and its empty definition.");
+    filterService.ApplyTableValueFilter(tablePath, "Data", "SalesTable", 1, ["100"]);
+    filterService.ClearTableAutoFilter(tablePath, "Data", "SalesTable");
+    Require(filterService.ListTableFilters(tablePath, "Data", "SalesTable").Count == 0,
+        "Clearing table AutoFilter must remove only filter metadata.");
+
+    filterService.SetWorksheetAutoFilter(tablePath, "Data", "A5:C7");
+    var beforeFilterOverlapResize = HashFile(tablePath);
+    ExpectExcelException(
+        () => tableService.ResizeTable(tablePath, "Data", "SalesTable", "A1:C6"),
+        "A table resize must not overlap a worksheet-level AutoFilter.");
+    Require(HashFile(tablePath).SequenceEqual(beforeFilterOverlapResize),
+        "Rejecting a table/worksheet AutoFilter overlap must preserve source bytes.");
+    filterService.ClearWorksheetAutoFilter(tablePath, "Data");
+
+    service.SetText(tablePath, "Data", "E1", "Status");
+    service.SetText(tablePath, "Data", "F1", "Desk");
+    service.SetText(tablePath, "Data", "E2", "Open");
+    service.SetText(tablePath, "Data", "F2", "North");
+    service.SetText(tablePath, "Data", "E3", "Closed");
+    service.SetText(tablePath, "Data", "F3", "South");
+    var beforeOverlappingWorksheetFilter = HashFile(tablePath);
+    ExpectExcelException(
+        () => filterService.SetWorksheetAutoFilter(tablePath, "Data", "A1:C3"),
+        "Worksheet AutoFilter must not overlap an existing native table.");
+    Require(HashFile(tablePath).SequenceEqual(beforeOverlappingWorksheetFilter),
+        "Rejecting a worksheet AutoFilter/table overlap must preserve source bytes.");
+
+    filterService.SetWorksheetAutoFilter(tablePath, "Data", "E1:F3");
+    filterService.ApplyWorksheetValueFilter(tablePath, "Data", 0, ["Open"]);
+    filterService.ApplyWorksheetValueFilter(tablePath, "Data", 1, ["North", "South"], includeBlanks: true);
+    var worksheetFilters = filterService.ListWorksheetFilters(tablePath, "Data").Single();
+    Require(worksheetFilters.Range == "E1:F3", "Worksheet AutoFilter range must round-trip.");
+    Require(worksheetFilters.Columns.Count == 2, "Worksheet filters must support multiple columns.");
+    Require(worksheetFilters.Columns.Single(item => item.ColumnIndex == 1).IncludesBlanks,
+        "Worksheet filter must preserve the include-blanks flag.");
+    var beforeInvalidFilter = HashFile(tablePath);
+    ExpectExcelException(
+        () => filterService.ApplyWorksheetValueFilter(tablePath, "Data", 3, ["x"]),
+        "Filter column indexes outside the AutoFilter range must be rejected.");
+    Require(HashFile(tablePath).SequenceEqual(beforeInvalidFilter),
+        "Rejected filter criteria must preserve the original workbook bytes.");
+    filterService.ClearWorksheetColumnFilter(tablePath, "Data", 0);
+    Require(filterService.ListWorksheetFilters(tablePath, "Data").Single().Columns.Count == 1,
+        "Clearing a worksheet column filter must retain other filter criteria.");
+    filterService.ClearWorksheetColumnFilter(tablePath, "Data", 1);
+    var clearedWorksheetFilters = filterService.ListWorksheetFilters(tablePath, "Data").Single();
+    Require(clearedWorksheetFilters.Columns.Count == 0 && clearedWorksheetFilters.Range == "E1:F3",
+        "Clearing the final worksheet criterion must retain the configured AutoFilter range.");
+    filterService.ApplyWorksheetValueFilter(tablePath, "Data", 0, ["Open"]);
+    filterService.ClearWorksheetAutoFilter(tablePath, "Data");
+    Require(filterService.ListWorksheetFilters(tablePath, "Data").Count == 0,
+        "Clearing worksheet AutoFilter must remove only filter metadata.");
+
+    var chartService = new ExcelChartService();
+    var columnChart = chartService.CreateChart(
+        tablePath,
+        "Data",
+        "RevenueByRegion",
+        "A1:C3",
+        ExcelChartType.Column,
+        anchorColumn: 7,
+        anchorRow: 0);
+    Require(columnChart.SeriesCount == 2, "Column chart must create one series per numeric data column.");
+    var lineChart = chartService.CreateChart(
+        tablePath,
+        "Data",
+        "RevenueTrend",
+        "A1:C3",
+        ExcelChartType.Line,
+        anchorColumn: 16,
+        anchorRow: 0);
+    Require(lineChart.Type == ExcelChartType.Line, "Line chart type must be retained.");
+
+    var charts = chartService.ListCharts(tablePath, "Data");
+    Require(charts.Count == 2, "Worksheet chart inventory must list both native charts.");
+    Require(charts.Single(item => item.Name == "RevenueByRegion").Type == ExcelChartType.Column,
+        "Column chart type must round-trip.");
+    Require(charts.Single(item => item.Name == "RevenueTrend").Type == ExcelChartType.Line,
+        "Line chart type must round-trip.");
+    Require(charts.All(item => item.SeriesCount == 2),
+        "Each native chart must persist both data series.");
+    Require(charts.All(item => item.DataRange.Contains("$B$2:$B$3", StringComparison.Ordinal)),
+        "Chart series must reference worksheet source cells instead of embedding static images.");
+
+    using (var document = SpreadsheetDocument.Open(tablePath, false))
+    {
+        var workbook = document.WorkbookPart!;
+        var sheet = workbook.Workbook!.Sheets!.Elements<Sheet>().Single();
+        var worksheetPart = (WorksheetPart)workbook.GetPartById(sheet.Id!);
+        var drawingsPart = worksheetPart.DrawingsPart
+            ?? throw new InvalidOperationException("Chart worksheet must have a DrawingsPart.");
+        Require(drawingsPart.ChartParts.Count() == 2,
+            "Worksheet drawing relationships must own both native chart parts.");
+        Require(drawingsPart.WorksheetDrawing!.Descendants<DocumentFormat.OpenXml.Drawing.Spreadsheet.GraphicFrame>().Count() == 2,
+            "Chart anchors must contain two graphic frames.");
+    }
+
+    var beforeInvalidChart = HashFile(tablePath);
+    ExpectExcelException(
+        () => chartService.CreateChart(
+            tablePath, "Data", "BadChart", "A1:A3", ExcelChartType.Column),
+        "Chart source must include a category column and at least one numeric series.");
+    ExpectExcelException(
+        () => chartService.CreateChart(
+            tablePath, "Data", "BadChart", "A1:C3", (ExcelChartType)99),
+        "Unsupported chart types must be rejected.");
+    ExpectExcelException(
+        () => chartService.CreateChart(
+            tablePath, "Data", "OverflowColumn", "A1:C3", ExcelChartType.Column,
+            anchorColumn: int.MaxValue),
+        "Chart anchor column arithmetic must reject integer overflow.");
+    ExpectExcelException(
+        () => chartService.CreateChart(
+            tablePath, "Data", "OverflowRow", "A1:C3", ExcelChartType.Column,
+            anchorRow: int.MaxValue),
+        "Chart anchor row arithmetic must reject integer overflow.");
+    Require(HashFile(tablePath).SequenceEqual(beforeInvalidChart),
+        "Rejected chart creation must preserve the original workbook bytes.");
+
+    chartService.RemoveChart(tablePath, "Data", "RevenueByRegion");
+    Require(chartService.ListCharts(tablePath, "Data").Count == 1,
+        "Removing one chart must retain other worksheet charts.");
+    chartService.RemoveChart(tablePath, "Data", "RevenueTrend");
+    Require(chartService.ListCharts(tablePath, "Data").Count == 0,
+        "Removing the final chart must clear its chart inventory.");
+    Require(service.Validate(tablePath).Count == 0,
+        "Native charts, worksheet filters and advanced tables must pass OpenXmlValidator.");
+
+    tableService.RemoveTable(tablePath, "Data", "SalesTable");
     Require(tableService.ListTables(tablePath).Count == 0, "Removed table must not remain in the table inventory.");
-    Require(service.Validate(tablePath).Count == 0, "Workbook after table removal must pass OpenXmlValidator.");
-    Console.WriteLine("PASS: native table creation, auto-filter relationship, unique headers, overlap and removal.");
+    Require(service.Validate(tablePath).Count == 0, "Workbook after table removal and AutoFilter operations must pass OpenXmlValidator.");
+    Console.WriteLine("PASS: advanced native tables — rename, resize, style flags, column metadata, structured-reference guards and atomic rejection.");
+    Console.WriteLine("PASS: worksheet/table AutoFilter — exact-value multi-column criteria, include-blanks, inventory, clear operations and overlap rejection.");
+    Console.WriteLine("PASS: native column/line charts — series-to-cell formulas, DrawingsPart/ChartPart relationships, inventory, isolated removal and invalid-input atomicity.");
 
 
 }

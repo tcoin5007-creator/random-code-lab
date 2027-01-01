@@ -24,8 +24,10 @@
 - Removing a table removes table metadata and its relationship; cell values remain untouched.
 
 ## Not yet supported
-- Rename/update table, resize table, totals row, calculated columns, structured formula references, table formula autofill, custom filter criteria, sort state, query connections and Power Query.
-- Editing table headers after creation and automatically propagating structured references.
+- Totals-row creation/update, calculated columns, structured formula rewriting/autofill, custom filter criteria, sort state, query connections and Power Query.
+- Column rename is supported only when no structured formulas or defined names refer to the old column token; it does not rewrite those formulas.
+- Resize currently changes only the final data row and rejects totals-row tables; it does not add cell data or change table width/header columns.
+- See `excel-advanced-tables.md` for the extended operation contract and `excel-filters.md` for bounded AutoFilter criteria.
 - Pivot tables and pivot caches.
 - Complete parity with Microsoft Excel table behavior.
 
