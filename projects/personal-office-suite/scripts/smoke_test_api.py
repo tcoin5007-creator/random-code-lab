@@ -64,13 +64,13 @@ def main() -> int:
         engines = status.get("engines")
         if not isinstance(engines, list) or len(engines) != 6:
             raise AssertionError("API must publish exactly six engine descriptors.")
-        expected_partial = {"word", "excel", "powerpoint", "outlook", "access"}
+        expected_partial = {"word", "excel", "powerpoint", "outlook", "access", "onenote"}
         partial_engines = [item for item in engines if item.get("id") in expected_partial]
         planned_engines = [item for item in engines if item.get("id") not in expected_partial]
         if {item.get("id") for item in partial_engines} != expected_partial:
-            raise AssertionError("The API must expose exactly the Word, Excel, PowerPoint, Outlook and Access implementation slices.")
+            raise AssertionError("The API must expose exactly the six bounded Word, Excel, PowerPoint, Outlook, Access and OneNote implementation slices.")
         if any(item.get("lifecycleStatus") != "partial" for item in partial_engines):
-            raise AssertionError("Word, Excel, PowerPoint, Outlook and Access must be reported as partial, not complete.")
+            raise AssertionError("All six engines must be reported as partial, not complete, until the full compatibility/release matrix is proven.")
         if any(item.get("lifecycleStatus") != "planned" for item in planned_engines):
             raise AssertionError("Engines without an implementation slice must remain planned.")
 
