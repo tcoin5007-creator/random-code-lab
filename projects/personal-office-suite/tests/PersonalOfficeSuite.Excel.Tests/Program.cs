@@ -904,7 +904,7 @@ try
             ?? throw new InvalidOperationException("Chart worksheet must have a DrawingsPart.");
         Require(drawingsPart.ChartParts.Count() == 2,
             "Worksheet drawing relationships must own both native chart parts.");
-        Require(drawingsPart.WorksheetDrawing!.Descendants<Xdr.GraphicFrame>().Count() == 2,
+        Require(drawingsPart.WorksheetDrawing!.Descendants<DocumentFormat.OpenXml.Drawing.Spreadsheet.GraphicFrame>().Count() == 2,
             "Chart anchors must contain two graphic frames.");
     }
 
