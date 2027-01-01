@@ -843,6 +843,13 @@ try
     service.SetText(tablePath, "Data", "F2", "North");
     service.SetText(tablePath, "Data", "E3", "Closed");
     service.SetText(tablePath, "Data", "F3", "South");
+    var beforeOverlappingWorksheetFilter = HashFile(tablePath);
+    ExpectExcelException(
+        () => filterService.SetWorksheetAutoFilter(tablePath, "Data", "A1:C3"),
+        "Worksheet AutoFilter must not overlap an existing native table.");
+    Require(HashFile(tablePath).SequenceEqual(beforeOverlappingWorksheetFilter),
+        "Rejecting a worksheet AutoFilter/table overlap must preserve source bytes.");
+
     filterService.SetWorksheetAutoFilter(tablePath, "Data", "E1:F3");
     filterService.ApplyWorksheetValueFilter(tablePath, "Data", 0, ["Open"]);
     filterService.ApplyWorksheetValueFilter(tablePath, "Data", 1, ["North", "South"], includeBlanks: true);
@@ -932,7 +939,7 @@ try
     tableService.RemoveTable(tablePath, "Data", "SalesTable");
     Require(tableService.ListTables(tablePath).Count == 0, "Removed table must not remain in the table inventory.");
     Require(service.Validate(tablePath).Count == 0, "Workbook after table removal and AutoFilter operations must pass OpenXmlValidator.");
-    Console.WriteLine("PASS: native table create/rename/resize/style/column updates and table/worksheet AutoFilter round-trip, overlap guards and removal.");
+    Console.WriteLine("PASS: native table create/rename/resize/style/column updates, table/worksheet AutoFilter round-trip, and native column/line chart source relationships and removal.");
 
 
 }
