@@ -149,6 +149,7 @@ try
         "/api/v1/workspaces",
         new { name = "Research Workspace", slug = "research-workspace" },
         csrf))
+    createWorkspace.Headers.Add("Idempotency-Key", "workspace-create-request-0001");
     using (var response = await ownerClient.SendAsync(createWorkspace))
     {
         Require(response.StatusCode == HttpStatusCode.Created,
@@ -159,6 +160,39 @@ try
             "The workspace creator must receive the Owner role.");
     }
     Console.WriteLine("PASS: authenticated user can create a workspace and becomes its Owner.");
+
+    csrf = await GetCsrfTokenAsync(ownerClient);
+    using (var replay = CreateJsonRequest(
+        HttpMethod.Post,
+        "/api/v1/workspaces",
+        new { name = "Research Workspace", slug = "research-workspace" },
+        csrf))
+    {
+        replay.Headers.Add("Idempotency-Key", "workspace-create-request-0001");
+        using var response = await ownerClient.SendAsync(replay);
+        Require(response.StatusCode == HttpStatusCode.OK,
+            "A retried workspace create with the same idempotency key must replay the original result.");
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Require(document.RootElement.GetProperty("id").GetGuid() == workspaceId,
+            "An idempotent replay must return the original workspace ID.");
+        Require(response.Headers.Contains("Idempotency-Replayed"),
+            "An idempotent replay must be explicitly identified in the response.");
+    }
+
+    using (var conflictingReplay = CreateJsonRequest(
+        HttpMethod.Post,
+        "/api/v1/workspaces",
+        new { name = "Different Workspace", slug = "different-workspace" },
+        csrf))
+    {
+        conflictingReplay.Headers.Add("Idempotency-Key", "workspace-create-request-0001");
+        using var response = await ownerClient.SendAsync(conflictingReplay);
+        Require(response.StatusCode == HttpStatusCode.Conflict,
+            "An idempotency key reused with a different request must be rejected.");
+    }
+    Console.WriteLine("PASS: workspace creation is idempotent and conflicting key reuse is rejected.");
+
+es its Owner.");
 
     using (var list = await ownerClient.GetAsync("/api/v1/workspaces?page=1&pageSize=50"))
     {
@@ -172,10 +206,6 @@ try
     }
     Console.WriteLine("PASS: workspace list is paged and limited to the authenticated user's memberships.");
 
-    using (var badLogin = await ownerClient.GetAsync("/api/v1/auth/csrf"))
-    {
-        badLogin.EnsureSuccessStatusCode();
-    }
     csrf = await GetCsrfTokenAsync(ownerClient);
     using (var login = CreateJsonRequest(
         HttpMethod.Post,
@@ -257,7 +287,7 @@ try
     }
     Console.WriteLine("PASS: logout invalidates the browser's authenticated session.");
 
-    Console.WriteLine("Identity and workspace integration checks completed: 11 PASS groups.");
+    Console.WriteLine("Identity and workspace integration checks completed: 12 PASS groups.");
 }
 finally
 {
