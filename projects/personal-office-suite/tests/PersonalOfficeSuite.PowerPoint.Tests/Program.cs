@@ -59,10 +59,15 @@ try
         () => service.RemoveSlide(path, 9),
         "Out-of-range slide positions must be rejected.");
 
+    service.RemoveSlide(path, 0);
+    snapshot = service.Inspect(path);
+    Require(snapshot.SlideCount == 1 && snapshot.Slides[0].Title == "Risks",
+        "Removing a slide while two remain must leave the expected final slide.");
+
     var beforeLastSlideRemoval = HashFile(path);
     ExpectPowerPointException(
-        () => service.RemoveSlide(path, 1),
-        "Removing the final slide must be rejected.");
+        () => service.RemoveSlide(path, 0),
+        "Removing the final remaining slide must be rejected.");
     Require(HashFile(path).SequenceEqual(beforeLastSlideRemoval),
         "A rejected last-slide deletion must preserve the original package bytes.");
 
