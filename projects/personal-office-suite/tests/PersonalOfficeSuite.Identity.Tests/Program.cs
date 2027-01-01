@@ -326,7 +326,7 @@ static async Task CreateNonMemberAsync(
 
 public sealed class IdentityTestFactory(
     string dataDirectory,
-    string bootstrapToken) : WebApplicationFactory<Program>
+    string bootstrapToken) : WebApplicationFactory<ApiEntryPoint>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
