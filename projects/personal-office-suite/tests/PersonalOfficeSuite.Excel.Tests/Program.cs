@@ -776,7 +776,7 @@ try
     }
 
     ExpectExcelException(
-        () => tableService.CreateTable(tablePath, "Data", "RevenueTable", "E1:F3"),
+        () => tableService.CreateTable(tablePath, "Data", "SalesTable", "E1:F3"),
         "Duplicate table names must be rejected workbook-wide.");
     ExpectExcelException(
         () => tableService.CreateTable(tablePath, "Data", "SecondTable", "B2:C3"),
