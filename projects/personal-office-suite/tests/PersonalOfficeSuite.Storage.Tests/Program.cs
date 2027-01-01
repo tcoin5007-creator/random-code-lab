@@ -122,11 +122,17 @@ try
     var smallStore = new LocalResourceStore(
         Path.Combine(root, "small-limit"),
         new LocalResourceStoreOptions(MaximumBlobBytes: 8));
-    await ExpectAsync<ResourceStoreException>(
+    await ExpectAsync<ResourceSizeLimitException>(
         () => smallStore.PutVersionAsync(
             "workspace-a", "too-large", "binary", Stream("123456789"),
             "large.bin", "application/octet-stream", "user-a", expectedVersion: null),
         "Configured maximum blob size must be enforced during streaming.");
+    await ExpectAsync<ResourceNotFoundException>(
+        () => smallStore.GetMetadataAsync("workspace-a", "too-large"),
+        "An over-limit upload must not create a resource manifest.");
+    Require(
+        !Directory.EnumerateFiles(Path.Combine(root, "small-limit", ".staging")).Any(),
+        "A rejected over-limit upload must remove its staging file.");
 
     var nestedLinkStoreRoot = Path.Combine(root, "nested-symlink-store");
     var nestedLinkStore = new LocalResourceStore(nestedLinkStoreRoot);
@@ -256,6 +262,7 @@ try
     Console.WriteLine("PASS: optimistic concurrency, idempotency, workspace isolation and path/input limits.");
     Console.WriteLine("PASS: two concurrent writers using one expected version produce one commit and one conflict.");
     Console.WriteLine("PASS: history limits, immutable resource type, post-version idempotent retries and cancellation cleanup.");
+    Console.WriteLine("PASS: over-limit uploads use a typed 413 error, create no manifest and remove staging bytes.");
     Console.WriteLine("PASS: tampered blob and malformed metadata are rejected by integrity verification.");
 }
 finally
