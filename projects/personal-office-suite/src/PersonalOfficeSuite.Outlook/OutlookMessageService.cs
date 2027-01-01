@@ -316,7 +316,7 @@ public sealed class OutlookMessageService
     private static OutlookMailbox FromMailbox(MailboxAddress? mailbox) =>
         mailbox is null
             ? new OutlookMailbox(string.Empty, string.Empty)
-            : new OutlookMailbox(mailbox.Name, mailbox.Address);
+            : new OutlookMailbox(mailbox.Name ?? string.Empty, mailbox.Address);
 
     private static bool HasHeaderControl(string value) =>
         value.Any(character => char.IsControl(character) && character is not '\t');
