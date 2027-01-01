@@ -176,8 +176,10 @@ try
     using (var archive = new ZipArchive(stream, ZipArchiveMode.Create))
     {
         var entry = archive.CreateEntry("../escape.txt");
-        using var writer = new StreamWriter(entry.Open());
-        writer.Write("unsafe");
+        using (var writer = new StreamWriter(entry.Open()))
+        {
+            writer.Write("unsafe");
+        }
         archive.CreateEntry("manifest.json");
     }
     ExpectOneNoteException(
