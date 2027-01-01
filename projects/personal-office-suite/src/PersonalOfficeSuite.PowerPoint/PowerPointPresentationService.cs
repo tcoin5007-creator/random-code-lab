@@ -299,7 +299,7 @@ public sealed class PowerPointPresentationService
                     new P.Shape(
                         new P.NonVisualShapeProperties(
                             new P.NonVisualDrawingProperties { Id = 2U, Name = "Title Placeholder" },
-                            new P.NonVisualShapeDrawingProperties(new P.ShapeLocks { NoGrouping = true }),
+                            new P.NonVisualShapeDrawingProperties(new D.ShapeLocks { NoGrouping = true }),
                             new P.ApplicationNonVisualDrawingProperties(new P.PlaceholderShape())),
                         new P.ShapeProperties(),
                         new P.TextBody(
@@ -324,7 +324,7 @@ public sealed class PowerPointPresentationService
                     new P.Shape(
                         new P.NonVisualShapeProperties(
                             new P.NonVisualDrawingProperties { Id = 2U, Name = "Title Placeholder 1" },
-                            new P.NonVisualShapeDrawingProperties(new P.ShapeLocks { NoGrouping = true }),
+                            new P.NonVisualShapeDrawingProperties(new D.ShapeLocks { NoGrouping = true }),
                             new P.ApplicationNonVisualDrawingProperties(
                                 new P.PlaceholderShape { Type = P.PlaceholderValues.Title })),
                         new P.ShapeProperties(),
@@ -542,7 +542,7 @@ public sealed class PowerPointPresentationService
         return new P.Shape(
             new P.NonVisualShapeProperties(
                 new P.NonVisualDrawingProperties { Id = id, Name = name },
-                new P.NonVisualShapeDrawingProperties(new P.ShapeLocks { NoGrouping = true }),
+                new P.NonVisualShapeDrawingProperties(new D.ShapeLocks { NoGrouping = true }),
                 new P.ApplicationNonVisualDrawingProperties()),
             new P.ShapeProperties(
                 new D.Transform2D(
