@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Antiforgery;
@@ -83,6 +84,7 @@ builder.Services
         options.ExpireTimeSpan = TimeSpan.FromHours(8);
         options.SlidingExpiration = true;
         options.ReturnUrlParameter = string.Empty;
+        options.Events.OnValidatePrincipal = SecurityStampValidator.ValidatePrincipalAsync;
         options.Events.OnRedirectToLogin = context =>
         {
             context.Response.StatusCode = StatusCodes.Status401Unauthorized;
@@ -96,6 +98,8 @@ builder.Services
     });
 
 builder.Services.AddAuthorization();
+builder.Services.ConfigureHttpJsonOptions(options =>
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
 builder.Services.AddAntiforgery(options =>
 {
@@ -285,8 +289,11 @@ auth.MapPost("/bootstrap", async Task<IResult> (
             statusCode: StatusCodes.Status500InternalServerError);
     }
 
+    var initialWorkspaceName = user.DisplayName.Length <= 100
+        ? $"{user.DisplayName}'s Workspace"
+        : $"{user.DisplayName[..100]}'s Workspace";
     var workspace = CreateWorkspace(
-        $"{user.DisplayName}'s Workspace",
+        initialWorkspaceName,
         user.Id,
         role: WorkspaceRole.Owner);
     database.Workspaces.Add(workspace);
@@ -400,7 +407,8 @@ workspaces.MapGet("/", async Task<IResult> (
     int? pageSize,
     CancellationToken cancellationToken) =>
 {
-    if (!TryGetUserId(principal, out var userId))
+    if (!TryGetUserId(principal, out var userId)
+        || !await IsActiveUserAsync(database, userId, cancellationToken))
     {
         return Results.Unauthorized();
     }
@@ -443,7 +451,8 @@ workspaces.MapGet("/{workspaceId:guid}", async Task<IResult> (
     SuiteIdentityDbContext database,
     CancellationToken cancellationToken) =>
 {
-    if (!TryGetUserId(principal, out var userId))
+    if (!TryGetUserId(principal, out var userId)
+        || !await IsActiveUserAsync(database, userId, cancellationToken))
     {
         return Results.Unauthorized();
     }
@@ -487,7 +496,8 @@ workspaces.MapPost("/", async Task<IResult> (
         return csrfFailure;
     }
 
-    if (!TryGetUserId(principal, out var userId))
+    if (!TryGetUserId(principal, out var userId)
+        || !await IsActiveUserAsync(database, userId, cancellationToken))
     {
         return Results.Unauthorized();
     }
@@ -497,6 +507,18 @@ workspaces.MapPost("/", async Task<IResult> (
         return Results.ValidationProblem(new Dictionary<string, string[]>
         {
             ["name"] = ["Workspace name must contain between 1 and 120 characters."]
+        });
+    }
+
+    if (!string.IsNullOrWhiteSpace(request.Slug)
+        && !Regex.IsMatch(
+            request.Slug.Trim(),
+            "^[A-Za-z0-9]+(?:[-_ ]+[A-Za-z0-9]+)*$",
+            RegexOptions.CultureInvariant))
+    {
+        return Results.ValidationProblem(new Dictionary<string, string[]>
+        {
+            ["slug"] = ["Workspace slug contains unsupported characters."]
         });
     }
 
@@ -586,6 +608,16 @@ static bool IsValidEmail(string? email) =>
 
 static bool TryGetUserId(ClaimsPrincipal principal, out Guid userId) =>
     Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out userId);
+
+static Task<bool> IsActiveUserAsync(
+    SuiteIdentityDbContext database,
+    Guid userId,
+    CancellationToken cancellationToken) =>
+    database.Users.AnyAsync(
+        user => user.Id == userId
+            && !user.IsDisabled
+            && (user.LockoutEnd == null || user.LockoutEnd <= DateTimeOffset.UtcNow),
+        cancellationToken);
 
 static Workspace CreateWorkspace(string name, Guid ownerUserId, WorkspaceRole role)
 {
