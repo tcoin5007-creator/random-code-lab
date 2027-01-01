@@ -9,34 +9,36 @@
 | Component | Verified state | Remaining truth boundary |
 |---|---|---|
 | Repository isolation | Initial project confined to `projects/personal-office-suite/` plus dedicated Actions workflows | Every future PR must pass the changed-path gate |
-| Shared .NET/API core | .NET 10 host, engine registry, health/status/discovery routes; API smoke and contract checks have passed on recorded runs | No production auth, database, document store, tenancy, rate limits, audit, or deployment yet |
+| Shared .NET/API core | .NET 10 host, six-engine registry, health/status/discovery routes; first local Identity/SQLite authentication and Workspace API slice is implemented on `pos/core-identity-workspaces` | New-install SQLite only; exact-head CI/review pending; document APIs are not yet exposed; PostgreSQL, schema migrations, encrypted key ring, multi-tenant production operations and deployment remain open |
 | Word basic DOCX and CLI | PR #5 merged; controlled create/read/append/validate workflow and package-safety guards passed | Basic text workflow only; no general DOCX preservation or Word parity |
 | Word rich DOCX | PR #10 merged; exact-head build, CLI, OpenXmlValidator, controlled rich mutation/preservation and LibreOffice PDF render smoke passed | Rich DOCX subset only. No full editor, advanced pagination, full field/reference model, arbitrary package preservation or Microsoft Word rendering parity |
 | Excel initial XLSX package | PR #7 merged; workbook/worksheet and literal text, numeric and Boolean cell round-trip plus package validation passed | Does not establish complete workbook semantics or UI |
 | Excel bounded formula kernel | PR #11 merged; parser/AST, typed values, operators, references/ranges, dependency/cycle handling, starter function subset and cached-result persistence implemented and tested | Not full Excel semantics: date/time system, full coercion/locale, cross-sheet/defined-name/structured refs, dynamic arrays, volatile/iterative calculation, complete function catalogue and differential conformance remain open |
 | Plugin package manager v1 | PR #15 merged; signed `.posplug` build, RSA-PSS verification, trust store, bounded archive checks, local install/list/uninstall CLI and adversarial lifecycle tests passed on exact PR head | Packages remain InstalledDisabled. No sandboxed runtime, permission enforcement/broker, consent UX, enable/activate, update channel, remote repository or rollback transaction |
-| PowerPoint | First native PPTX package slice in PR #24: create/inspect, slide text, append/remove, OpenXmlValidator, atomic-failure and LibreOffice Impress 26.2.7.3 PDF smoke; exact current-head PowerPoint/.NET/API/repository checks passed on `0a3575ca604a01b70e41bc07abf0e03f4935b9c9` | Partial only. No arbitrary-deck editing/preservation, shapes/media/charts, advanced masters/layouts, notes/review, transitions/animations, full rendering/export/interchange, UI or Microsoft PowerPoint parity |
-| Outlook | First local RFC 5322/MIME EML message-file slice in PR #25: create/inspect, To/Cc/Bcc, Unicode headers, multipart alternatives and bounded attachment round-trip using MimeKit.Core 5.2.1; exact PR #27 integration-head tests passed in run [53137954912](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53137954912) | Partial only; No mailbox accounts, Exchange/Graph/IMAP/SMTP transport, calendar, contacts, tasks, rules, search, sync, UI or live provider integration |
-| OneNote | First native .posnote notebook package slice in PR #27: sections/pages, Heading/Text/ToDo blocks, attachment byte round-trip, page mutation, ZIP safety and atomic-failure tests; exact integration-head Build (0 warnings/0 errors) and acceptance suite passed in run [53137954863](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53137954863) | Partial only; No .one/.onepkg compatibility, free-form canvas, ink, tags, search/OCR, audio capture, sharing/sync or UI |
-| Access | First native SQLite-backed .posdb relational database slice in PR #26: typed table schema, primary/unique/foreign-key constraints, parameterized inserts, transactional batch rollback, paged reads and integrity checks; exact integration-head acceptance passed in run [53137954865](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53137954865) | Partial only; No .accdb/.mdb/ACE/Jet compatibility, SQL query engine, forms, reports, macros, Access UI or multi-user server profile |
+| PowerPoint | First native PPTX package slice in PR #24: create/inspect, slide text, append/remove, OpenXmlValidator, atomic-failure and LibreOffice Impress PDF smoke; exact PR #24 head `0a3575ca604a01b70e41bc07abf0e03f4935b9c9` passed its PowerPoint run and descendant checks | Partial only. No arbitrary-deck editing/preservation, shapes/media/charts, advanced masters/layouts, notes/review, transitions/animations, full rendering/export/interchange, UI or Microsoft PowerPoint parity |
+| Outlook | First local RFC 5322/MIME EML message-file slice in PR #25; exact current integration head `9176f4107d17b09a1ede45b2d5d9e0cccf1a3afc` passed Outlook run [53138302055](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53138302055) | Partial only; no mailbox accounts, Exchange/Graph/IMAP/SMTP transport, calendar, contacts, tasks, rules, search, sync, UI or live provider integration |
+| OneNote | First native .posnote notebook package slice in PR #27: sections/pages, Heading/Text/ToDo blocks, attachment byte round-trip, page mutation, ZIP safety and atomic-failure tests; exact current integration head passed run [53138302004](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53138302004) | Partial only; no .one/.onepkg compatibility, free-form canvas, ink, tags, search/OCR, audio capture, sharing/sync or UI |
+| Access | First native SQLite-backed .posdb relational database slice in PR #26: typed table schema, primary/unique/foreign-key constraints, parameterized inserts, transactional batch rollback, paged reads and integrity checks; exact current integration head passed run [53138302012](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53138302012) | Partial only; no .accdb/.mdb/ACE/Jet compatibility, SQL query engine, forms, reports, macros, Access UI or multi-user server profile |
 
 
 
 ## 1A. Latest stacked integration gate — PR #27 head
 
-Integration head: `6e84e5195a992da45a2f8849518049e9aab8eda1`.
+Integration head: `9176f4107d17b09a1ede45b2d5d9e0cccf1a3afc` (current PR #27 head).
 
 | Workflow | Run | Result |
 |---|---:|---|
-| OneNote .posnote acceptance | [53137954863](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53137954863) | PASS |
-| Access .posdb acceptance | [53137954865](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53137954865) | PASS |
-| Outlook EML/MIME acceptance | [53137954912](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53137954912) | PASS |
-| PowerPoint PPTX + LibreOffice Impress | [53137954859](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53137954859) | PASS |
-| Word DOCX regression + visual/PDF | [53137954881](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53137954881) | PASS |
-| .NET/API and six-engine registry contracts | [53137955002](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53137955002) | PASS |
-| Docs/catalog/repository boundary on same head | [53137949833](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53137949833) | PASS |
+| OneNote .posnote acceptance | [53138302004](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53138302004) | PASS |
+| Access .posdb acceptance | [53138302012](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53138302012) | PASS |
+| Outlook EML/MIME acceptance | [53138302055](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53138302055) | PASS |
+| PowerPoint PPTX | [53138302010](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53138302010) | PASS |
+| Word DOCX regression | [53138302041](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53138302041) | PASS |
+| .NET/API and six-engine registry contracts | [53138302235](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53138302235) | PASS |
+| Docs/catalog/repository boundary on same head | [53138295941](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53138295941) | PASS |
 
-This is verification of the listed bounded engine slices as an integrated stack. It is not a release sign-off for the full six-engine suite. All six engine descriptors remain `partial`; the full backlog and ten release gates remain active. PRs #22–#27 are still open, stacked and unmerged; human review and dependency-ordered integration are still required.
+The current descendant integration chain verifies the listed bounded engine slices together. It does not establish full Office parity or a release sign-off. The Excel exact-head checks remain from PR #23 head `ee2f90a6eafb997ba8a192fcef250058b3be9d5e`: Excel [53131279361](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53131279361), .NET/API [53131279445](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53131279445), repository validation [53131279013](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53131279013), and Word regression [53131279250](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53131279250). The web dashboard PR #28 exact head `7bf4a2ac9e3c08508025c4b5f35ea6f8602de1f0` passed frontend/.NET/API [53139883022](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53139883022) and Word regression [53139883198](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53139883198). These are not replacements for running the full suite against a final release candidate after all PRs are retargeted and integrated.
+
+All six descriptors remain `partial`; all feature backlogs and ten release gates remain active. PRs #22–#28 remain open, stacked and unmerged; PR #22/#23 are ready for review and PR #24–#28 are draft. A new Identity/Workspace PR is being prepared on branch `pos/core-identity-workspaces`.
 
 
 
@@ -217,7 +219,9 @@ These rows record evidence-backed bounded delivery only. They do not mark XLS-00
 
 - [x] First local file-backed resource store slice: immutable SHA-256 blobs, resource manifest inspection, version history, optimistic concurrency, idempotency, bounded streaming, integrity checks, path/reparse safeguards and concurrent-writer contract tests (PR #18).
 - [ ] Production local/server storage: SQLite metadata repository, PostgreSQL adapter, S3-compatible backend, backup/restore, retention, recovery journal, garbage collection, encryption/key management and operational restore drills.
-- [ ] Identity, user/profile, sessions, MFA-ready auth boundary, workspace/tenant isolation and permission model.
+- [x] First bounded identity/workspace API slice on `pos/core-identity-workspaces` (pending exact-head CI/review): one-time first-admin bootstrap, Identity accounts, secure session cookies, CSRF, login lockout/rate limit, workspace create/list/read, Owner membership, membership-scoped reads, metadata-only audit and workspace-create idempotency.
+- [ ] Production identity and tenant operations: email verification, password reset, MFA/passkeys, device/session inventory and revocation, recovery codes, invitations, membership/role administration and account lifecycle UI.
+- [ ] Production data protection: EF schema migrations, SQLite/PostgreSQL deployment profiles, encrypted Data Protection key ring, backup/restore and clean-machine recovery tests.
 - [ ] SQLite local persistence plus a documented server-side PostgreSQL adapter; migration versioning and forward/backward recovery strategy.
 - [ ] Search/index service with per-user access filtering and deletion propagation.
 - [ ] Clipboard and drag/drop cross-engine transfer with explicit content types and sanitization.
@@ -302,13 +306,18 @@ Each pass must identify reviewer, exact commit SHA, test run URL, result and ope
 | Outlook / OneNote / Access | Registered as planned engines | No executable engine yet |
 
 Current open delivery PRs:
-- [PR #28 — API-backed six-engine web workspace dashboard](https://github.com/tcoin5007-creator/random-code-lab/pull/28) — draft; stacked after PR #27; frontend tests, strict TypeScript build, production bundle and API static-asset smoke are pending exact-head CI.
-- [PR #27 — first native OneNote .posnote notebook package engine](https://github.com/tcoin5007-creator/random-code-lab/pull/27) — draft; stacked after PR #26; exact-head notebook, API/contract and repository validation gates pending.
-- [PR #26 — first native Access .posdb relational database engine](https://github.com/tcoin5007-creator/random-code-lab/pull/26) — draft; stacked after PR #25; exact-head .posdb, API/contract and repository validation gates pending.
-- [PR #22 — worksheet lifecycle, styles, data validation and base native tables](https://github.com/tcoin5007-creator/random-code-lab/pull/22) — Ready for review; exact-head Excel, .NET/API, repository-validation and Python 3.10–3.13 CI passed; not merged.
-- [PR #23 — advanced native tables, AutoFilter and charts](https://github.com/tcoin5007-creator/random-code-lab/pull/23) — Ready for review; stacked on PR #22; exact head c8ca7f81c56d73605bf29398a00590167a857a49; Excel, .NET/API and repository-validation CI passed; no external review threads; not merged.
+- [PR #22 — worksheet lifecycle, styles, data validation and base native tables](https://github.com/tcoin5007-creator/random-code-lab/pull/22) — Ready for Review; exact-head Excel, .NET/API, repository-validation and Python 3.10–3.13 gates passed; not merged.
+- [PR #23 — advanced tables, AutoFilter and native Column/Line charts](https://github.com/tcoin5007-creator/random-code-lab/pull/23) — Ready for Review, stacked after #22; exact-head Excel (7 PASS groups), .NET/API, repository validation and Word regression passed; not merged.
+- [PR #24 — native PPTX package lifecycle](https://github.com/tcoin5007-creator/random-code-lab/pull/24) — Draft, stacked after #23; PowerPoint package and LibreOffice Impress tests passed on its exact head; not merged.
+- [PR #25 — RFC 5322/MIME EML message engine](https://github.com/tcoin5007-creator/random-code-lab/pull/25) — Draft, stacked after #24; Outlook EML/MIME tests passed on its exact head; not merged.
+- [PR #26 — native .posdb relational engine](https://github.com/tcoin5007-creator/random-code-lab/pull/26) — Draft, stacked after #25; Access database tests passed on its exact head; not merged.
+- [PR #27 — native .posnote notebook engine](https://github.com/tcoin5007-creator/random-code-lab/pull/27) — Draft, stacked after #26; OneNote, Access, Outlook, PowerPoint, Word and .NET/API exact integration-head checks passed; not merged.
+- [PR #28 — API-backed web workspace dashboard](https://github.com/tcoin5007-creator/random-code-lab/pull/28) — Draft, stacked after #27; frontend tests/build, .NET/API and Word regression passed on exact head; not merged.
+- PR #30 is being prepared from `pos/core-identity-workspaces`, stacked after #28. It implements first-run identity/session and workspace authorization; exact-head CI is pending.
 
-Merge sequence: merge PR #22 first; retarget PR #23 to main and rerun all applicable checks; then retarget PR #24 to main and rerun its PowerPoint, .NET/API, repository-validation and independent Impress gates; then retarget PR #25 to main and rerun Outlook, .NET/API and repository-validation gates; then retarget PR #26 to main and rerun Access .posdb, .NET/API and repository-validation gates; finally retarget PR #27 to main and rerun OneNote .posnote, .NET/API and repository-validation gates. Merge each PR only after its dependency chain is integrated and its exact-head checks pass. The project repository currently reports public; the owner’s explicit private-repository requirement must be satisfied before publishing this delivery to main.
+Final dependency order: #22 → #23 → #24 → #25 → #26 → #27 → #28 → #30. After every upstream merge, retarget the next PR to its new base, rerun the full relevant exact-head CI matrix, resolve reviews and run regression/security checks before moving to the next dependent PR. This sequence does not mean that bounded PRs complete the full Office Suite; the remaining feature backlog and final release gates still apply.
+
+The project repository currently reports public. The existing private-repository requirement is a release blocker: make the repository private through the repository owner/admin settings or an authorized GitHub administration integration before any final publication or real user-data use. No credentials or private documents may be committed while the repository is public.
 
 Useful merged PRs:
 - [PR #5 — foundation and initial Word engine](https://github.com/tcoin5007-creator/random-code-lab/pull/5)
