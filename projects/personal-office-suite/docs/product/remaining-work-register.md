@@ -38,6 +38,21 @@ Integration head: `6e84e5195a992da45a2f8849518049e9aab8eda1`.
 
 This is verification of the listed bounded engine slices as an integrated stack. It is not a release sign-off for the full six-engine suite. All six engine descriptors remain `partial`; the full backlog and ten release gates remain active. PRs #22–#27 are still open, stacked and unmerged; human review and dependency-ordered integration are still required.
 
+
+
+## 1B. Web Workspace status — PR #28
+
+The first React/Vite workspace shell is implemented as a read-only application dashboard. It is designed to be served by the same ASP.NET Core origin as the API.
+
+- Implemented: responsive navigation for all six engines, dashboard status metrics, engine search, per-engine verified/unavailable capability detail, Persian/English switch, RTL/LTR, API error/retry states and disabled editor affordances.
+- API integration: live `GET /api/v1/system/status` and `GET /api/v1/engines`; no mock data is used when the API fails.
+- Security boundary: only read-only same-origin GET requests are made. No user data, credentials or documents are stored by the frontend.
+- Tests: Vitest for catalog filtering/counts; strict TypeScript build; production Vite build; API smoke verifies root HTML and emitted JS/CSS are served by ASP.NET Core.
+- Not included: login/authentication, workspace ACLs, document manager, interactive editors, upload/download, recent/search indexing, collaboration, plugin activation, job/audit screens, backup/restore or deployment wizard.
+- Dependency reproducibility blocker: no committed npm lockfile. Exact direct versions are pinned, but the npm dependency tree still needs a reviewed lockfile and supply-chain scan before production promotion.
+
+PR: [#28 — API-backed web workspace dashboard](https://github.com/tcoin5007-creator/random-code-lab/pull/28). This is a draft stacked on PR #27.
+
 ## 2. Release-level definition of done
 
 A release candidate is blocked unless all applicable gates below are satisfied:
@@ -287,6 +302,7 @@ Each pass must identify reviewer, exact commit SHA, test run URL, result and ope
 | Outlook / OneNote / Access | Registered as planned engines | No executable engine yet |
 
 Current open delivery PRs:
+- [PR #28 — API-backed six-engine web workspace dashboard](https://github.com/tcoin5007-creator/random-code-lab/pull/28) — draft; stacked after PR #27; frontend tests, strict TypeScript build, production bundle and API static-asset smoke are pending exact-head CI.
 - [PR #27 — first native OneNote .posnote notebook package engine](https://github.com/tcoin5007-creator/random-code-lab/pull/27) — draft; stacked after PR #26; exact-head notebook, API/contract and repository validation gates pending.
 - [PR #26 — first native Access .posdb relational database engine](https://github.com/tcoin5007-creator/random-code-lab/pull/26) — draft; stacked after PR #25; exact-head .posdb, API/contract and repository validation gates pending.
 - [PR #22 — worksheet lifecycle, styles, data validation and base native tables](https://github.com/tcoin5007-creator/random-code-lab/pull/22) — Ready for review; exact-head Excel, .NET/API, repository-validation and Python 3.10–3.13 CI passed; not merged.
