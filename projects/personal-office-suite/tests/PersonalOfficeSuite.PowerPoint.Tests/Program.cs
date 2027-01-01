@@ -15,7 +15,12 @@ static void ExpectPowerPointException(Action action, string message)
 
 static byte[] HashFile(string path) => SHA256.HashData(File.ReadAllBytes(path));
 
-var root = Path.Combine(Path.GetTempPath(), "pos-powerpoint-tests-" + Guid.NewGuid().ToString("N"));
+var keepArtifacts = args.Length > 0 && !string.IsNullOrWhiteSpace(args[0]);
+var root = keepArtifacts
+    ? Path.GetFullPath(args[0])
+    : Path.Combine(Path.GetTempPath(), "pos-powerpoint-tests-" + Guid.NewGuid().ToString("N"));
+if (Directory.Exists(root) && keepArtifacts)
+    Directory.Delete(root, recursive: true);
 Directory.CreateDirectory(root);
 try
 {
@@ -95,7 +100,10 @@ try
 }
 finally
 {
-    try { Directory.Delete(root, recursive: true); }
-    catch (IOException) { }
-    catch (UnauthorizedAccessException) { }
+    if (!keepArtifacts)
+    {
+        try { Directory.Delete(root, recursive: true); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
 }
