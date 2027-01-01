@@ -228,12 +228,8 @@ auth.MapPost("/bootstrap", async (
     await using var transaction = await database.Database
         .BeginTransactionAsync(cancellationToken);
 
-    var existingUsers = await userManager.Users.CountAsync(cancellationToken);
-    if (existingUsers != 0)
-    {
-        return Results.Conflict(new { code = "bootstrap_already_completed" });
-    }
-
+    // Claim the singleton bootstrap row before reading the user table. This
+    // serializes concurrent first-run attempts at the SQLite write boundary.
     var claimed = await database.BootstrapStates
         .Where(state => state.Id == 1 && !state.IsCompleted)
         .ExecuteUpdateAsync(
@@ -244,6 +240,13 @@ auth.MapPost("/bootstrap", async (
 
     if (claimed != 1)
     {
+        return Results.Conflict(new { code = "bootstrap_already_completed" });
+    }
+
+    var existingUsers = await userManager.Users.CountAsync(cancellationToken);
+    if (existingUsers != 0)
+    {
+        await transaction.RollbackAsync(cancellationToken);
         return Results.Conflict(new { code = "bootstrap_already_completed" });
     }
 
