@@ -33,8 +33,10 @@ Require(
     engines.Single(engine => engine.Id == "outlook").LifecycleStatus == "partial",
     "Outlook Engine must report its bounded MIME EML slice without claiming mailbox/provider parity.");
 Require(
-    engines.Where(engine => engine.Id is "onenote" or "access")
-        .All(engine => engine.LifecycleStatus == "planned"),
+    engines.Single(engine => engine.Id == "access").LifecycleStatus == "partial",
+    "Access Engine must report its native .posdb relational slice without claiming .accdb compatibility.");
+Require(
+    engines.Single(engine => engine.Id == "onenote").LifecycleStatus == "planned",
     "Product engines without an implemented slice must remain planned.");
 Require(
     engines.All(engine => engine.ContractVersion == "0.1"),
