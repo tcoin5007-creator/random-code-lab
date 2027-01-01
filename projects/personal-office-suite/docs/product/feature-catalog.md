@@ -362,9 +362,9 @@ PR #28 introduces the first React/Vite frontend foundation. It is a dashboard an
 
 | Feature ID | Implemented subset | Status | Evidence boundary |
 |---|---|---|---|
-| WEB-001 | Responsive application shell, six-engine navigation, overview cards and engine detail pages backed by API discovery | IMPLEMENTED — exact-head CI pending | `apps/web/src/App.tsx`; live `/api/v1/system/status` and `/api/v1/engines` |
-| WEB-002 | Persian default, English switch, RTL/LTR direction, responsive sidebar and keyboard-visible focus states | IMPLEMENTED — exact-head CI pending | React language/direction state, skip link, native button navigation and responsive CSS |
-| WEB-003 | Read-only API client with JSON/content-type checks, same-origin credentials, no-store cache and explicit error/retry states | IMPLEMENTED — exact-head CI pending | `apps/web/src/api/client.ts`; API smoke test validates root and compiled assets |
+| WEB-001 | Responsive application shell, six-engine navigation, overview cards and engine detail pages backed by API discovery | VERIFIED for bounded PR #28 head 7bf4a2ac9e3c08508025c4b5f35ea6f8602de1f0 | .NET run [53139883022](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53139883022) built and ran frontend tests/build and API contracts |
+| WEB-002 | Persian default, English switch, RTL/LTR direction, responsive sidebar and keyboard-visible focus states | VERIFIED for the bounded PR #28 source/test profile | Frontend test and production build run [53139883022](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53139883022); full WCAG 2.2 AA audit remains open |
+| WEB-003 | Read-only API client with JSON/content-type checks, same-origin credentials, no-store cache and explicit error/retry states | VERIFIED for the bounded PR #28 head | API HTTP/static-asset smoke test and frontend tests/build run [53139883022](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53139883022) |
 | WEB-004 | Reduced-motion CSS, responsive breakpoints, labeled controls, semantic headings, live error announcement and tested core color pairs | PARTIAL — full WCAG 2.2 AA audit remains open | Static source review and contrast check only; assistive technology, keyboard, zoom and screen-reader audits remain pending |
 
 The UI shows only the bounded capability slices in the feature catalog. It does not fabricate fallback data when the API is unavailable, and its editor actions remain disabled because document editing APIs, persistence and authorization are not yet implemented.
@@ -372,3 +372,33 @@ The UI shows only the bounded capability slices in the feature catalog. It does 
 The current frontend has no committed npm lockfile; the CI uses `npm install` with exact direct dependency versions. Reproducible dependency locking and software-supply-chain review are release blockers.
 
 Not implemented in this slice: authentication, account/workspace selection, document managers, real editors, upload/download, search indexing, recent files, version history, comments/collaboration, plugin permission/activation UI, background jobs, backup/restore and deployment wizard.
+
+## Identity and Workspace API — secure first integration slice
+
+PR #30 implements the first server-enforced account/session/workspace boundary on exact head \`75373dbe1bcb0b62d09d32efa21a5a0e452c6cd2\`. The bounded profile is **VERIFIED** against the test matrix below. This does not make the whole SHR-001, SHR-003 or SHR-012 capability groups complete.
+
+| Feature ID | Verified subset | Status | Evidence boundary |
+|---|---|---|---|
+| SHR-001 | First-run-only administrator bootstrap with an out-of-band credential; ASP.NET Core Identity account creation; login/logout; authenticated-principal endpoint | VERIFIED for bounded PR #30 head | [.NET/API and integration run](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53143976240); no public registration, email verification, password reset or MFA |
+| SHR-001 | Workspace create/list/read, Owner membership for creator, active membership filtering on every read, non-member ID disclosure prevention | VERIFIED for bounded PR #30 head | 12 executable integration PASS groups include second-user isolation; run [53143976240](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53143976240) |
+| SHR-012 | Secure HttpOnly/Secure/SameSite=Strict host cookie, antiforgery request token on mutations, password rules, five-failure lockout, eight-per-minute IP rate limit and security response headers | VERIFIED for bounded PR #30 head | Cookie, CSRF, failed-login, logout and bootstrap tests in run [53143976240](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53143976240) |
+| SHR-012 | Workspace audit event metadata with correlation ID and no document-content or credential fields | VERIFIED for schema and emitted workspace operations in bounded PR #30 profile | \`WorkspaceAuditEvent\`; retention/export, tamper-evidence and operational monitoring remain open |
+| SHR-003 | Initial SQLite identity schema with schema-version marker, fail-closed unknown-schema behavior and UTC tick converters | VERIFIED for fresh-install schema bootstrap in bounded PR #30 profile | \`IdentityDatabaseInitializer\`; it is not a production schema-upgrade system |
+| SHR-011 | Idempotent workspace creation using request hash, unique actor/operation/key index, replay and conflicting-request rejection | VERIFIED for bounded PR #30 head | Positive replay and changed-request conflict tests in run [53143976240](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53143976240) |
+
+### Exact-head CI evidence
+
+| Gate | Run | Result |
+|---|---:|---|
+| .NET API build, engine contracts, frontend tests/typecheck/build, 12 Identity/Workspace integration PASS groups and HTTP smoke | [53143976240](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53143976240) | PASS |
+| Word DOCX round-trip, package preservation and visual/PDF regression | [53143976239](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53143976239) | PASS |
+| Repository docs/catalog/project-boundary validation | [53143970077](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53143970077) | PASS |
+| Push-triggered .NET verification on the same exact code head | [53143970058](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53143970058) | PASS |
+
+The .NET build completed with zero warnings and zero errors. The integration executable logged 12 PASS groups. These checks establish the bounded behavior listed here; they are not a substitute for independent code/security review.
+
+Detailed contract, bootstrap procedure, environment variables, cookie/CSRF model, data boundary and known limitations: [identity-workspace-first-slice.md](identity-workspace-first-slice.md).
+
+**Not yet exposed:** document metadata/content, upload/download, editing, search, collaboration, connector credentials and plugin activation. The next delivery must connect immutable resource versions to this identity boundary and enforce membership/role checks for each document operation.
+
+**Release blockers:** versioned EF schema migrations and backup/restore; encrypted Data Protection key storage; account recovery/email verification/MFA; session inventory/revocation; member invitations and role administration; PostgreSQL/server multi-tenant profile; enforced HTTPS deployment; independent security review.

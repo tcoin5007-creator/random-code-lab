@@ -83,6 +83,7 @@ projects/personal-office-suite/
 ├── apps/
 ├── src/
 │   ├── PersonalOfficeSuite.Core/
+│   ├── PersonalOfficeSuite.Identity/
 │   ├── PersonalOfficeSuite.Api/
 │   ├── PersonalOfficeSuite.Word/
 │   ├── PersonalOfficeSuite.Word.Cli/
@@ -94,11 +95,28 @@ projects/personal-office-suite/
 ├── tests/
 │   ├── PersonalOfficeSuite.ContractChecks/
 │   ├── PersonalOfficeSuite.Word.Tests/
-│   └── PersonalOfficeSuite.Storage.Tests/
+│   ├── PersonalOfficeSuite.Storage.Tests/
+│   └── PersonalOfficeSuite.Identity.Tests/
 └── scripts/
 ```
 
 Empty implementation directories are created only when their first owned artifact lands; documentation does not imply that runnable software already exists.
+
+## Secure API bootstrap (first identity/workspace slice)
+
+The API does not expose public registration. For a fresh local installation, set a data directory and a high-entropy bootstrap secret outside the repository before starting the API. The secret is accepted only for the first administrator and the bootstrap database claim is permanent after success.
+
+```powershell
+$env:POS_DATA_DIRECTORY = Join-Path $env:LOCALAPPDATA "PersonalOfficeSuite"
+$env:POS_BOOTSTRAP_TOKEN = [Convert]::ToBase64String(
+    [Security.Cryptography.RandomNumberGenerator]::GetBytes(48)
+)
+dotnet run --project src/PersonalOfficeSuite.Api/PersonalOfficeSuite.Api.csproj
+```
+
+The browser obtains an antiforgery request token from GET /api/v1/auth/csrf, then sends it in X-POS-CSRF for bootstrap, login, logout and workspace creation. The bootstrap credential is sent separately in X-POS-Bootstrap-Token and must never be placed in a URL or committed config. Clear the environment variable after the first account is created. The first API integration slice is specified in docs/product/identity-workspace-first-slice.md.
+
+This initial SQLite schema bootstrap is for a fresh database only; it deliberately refuses an unknown non-empty schema. Production upgrades need versioned migrations, backup/restore evidence, encrypted Data Protection keys and deployment behind enforced HTTPS before release.
 
 ## Current implementation status
 
@@ -106,4 +124,4 @@ The project includes a minimal .NET 10 API host and independently scoped Word, E
 
 The shared storage module now has a separate content-addressed local resource store with immutable blobs, validated manifest inspection, version history, optimistic concurrency, idempotency, cancellation, path-safety and integrity checks. It is verified for a bounded single-host local profile, not the final multi-user store; SQLite/PostgreSQL, object storage, encryption, authorization, backup/restore and garbage collection remain open. See [the local resource store contract](docs/product/local-resource-store-first-slice.md). The plugin package manager provides signed .posplug packaging, offline RSA-PSS signing, trusted-key verification, bounded archive extraction, manifest/permission/dependency validation, local inventory and uninstall. The installed state is **InstalledDisabled**. It does not execute plugin payloads: a sandboxed runtime, permission broker, lifecycle supervisor, resource limits, consent UI and kill switch are still required before plugins can be activated. See [the plugin package contract](docs/product/plugin-package-contract.md).
 
-PowerPoint now has a first native PPTX package slice in PR #24: create, inspect, add/remove slides with title/body text, OpenXmlValidator, bounded ZIP safety and atomic-failure tests. It remains a partial engine; arbitrary imported deck preservation, free-form shapes, media, charts, notes, masters/layout editing, transitions, animations, external rendering and format conversion are not delivered. Outlook now has a first local RFC 5322/MIME EML message-file slice in PR #25: create, inspect, Unicode headers, To/Cc/Bcc, plain/HTML alternatives, bounded attachments and decoded-byte round-trip using MimeKit.Core 5.2.1. It does not connect to Outlook/Exchange or provide mailbox sync, calendar, contacts, tasks, rules or a mail UI. Access now has a first SQLite-backed native .posdb relational database slice in PR #26: typed schema, keys/constraints, parameterized inserts, transactional rollback, paged reads and integrity checks using Microsoft.Data.Sqlite 11.0.1. It is not an .accdb/.mdb or ACE/Jet engine and does not yet provide Access SQL, forms, reports or UI. OneNote now has a first native .posnote notebook package slice in PR #27: sections/pages, Heading/Text/ToDo blocks, bounded attachments, SHA-256 integrity, page mutations and ZIP safety. It is an independent suite format, not Microsoft .one/.onepkg compatibility; free-form canvas, ink, tags, search/OCR, synchronization and UI remain incomplete. Shared identity, persistent workspaces, full file lifecycle, collaboration, synchronization, desktop shell and final installers remain incomplete. The first web workspace shell is currently dashboard/catalog-only: it has Persian/English direction switching, responsive navigation, API status/engine discovery and compatibility-boundary display; it deliberately does not claim editor, authentication, document storage or plugin activation workflows. Product capabilities must be introduced with source, tests, documentation and compatibility evidence.
+PowerPoint now has a first native PPTX package slice in PR #24: create, inspect, add/remove slides with title/body text, OpenXmlValidator, bounded ZIP safety and atomic-failure tests. It remains a partial engine; arbitrary imported deck preservation, free-form shapes, media, charts, notes, masters/layout editing, transitions, animations, external rendering and format conversion are not delivered. Outlook now has a first local RFC 5322/MIME EML message-file slice in PR #25: create, inspect, Unicode headers, To/Cc/Bcc, plain/HTML alternatives, bounded attachments and decoded-byte round-trip using MimeKit.Core 5.2.1. It does not connect to Outlook/Exchange or provide mailbox sync, calendar, contacts, tasks, rules or a mail UI. Access now has a first SQLite-backed native .posdb relational database slice in PR #26: typed schema, keys/constraints, parameterized inserts, transactional rollback, paged reads and integrity checks using Microsoft.Data.Sqlite 11.0.1. It is not an .accdb/.mdb or ACE/Jet engine and does not yet provide Access SQL, forms, reports or UI. OneNote now has a first native .posnote notebook package slice in PR #27: sections/pages, Heading/Text/ToDo blocks, bounded attachments, SHA-256 integrity, page mutations and ZIP safety. It is an independent suite format, not Microsoft .one/.onepkg compatibility; free-form canvas, ink, tags, search/OCR, synchronization and UI remain incomplete. A bounded identity/workspace API slice is verified on PR #30 exact head `75373dbe1bcb0b62d09d32efa21a5a0e452c6cd2`: local SQLite-backed ASP.NET Core Identity, one-time administrator bootstrap, secure cookie sessions, CSRF protection, login lockout/rate limits, workspace creation/list/read, idempotent creation and server-side membership isolation. Exact-head .NET/API, 12-group identity integration, frontend, HTTP smoke, Word regression and repository-boundary checks passed. PR #30 remains stacked and unmerged; independent review and production hardening gates remain open. Account recovery, email verification, MFA, workspace membership administration, production schema migrations, Data Protection key encryption, document lifecycle, collaboration, synchronization, desktop shell and final installers remain incomplete. The first web workspace shell remains dashboard/catalog-only: it has Persian/English direction switching, responsive navigation, API status/engine discovery and compatibility-boundary display. Product capabilities must be introduced with source, tests, documentation and compatibility evidence.
