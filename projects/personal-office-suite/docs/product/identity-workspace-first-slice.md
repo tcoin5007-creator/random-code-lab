@@ -2,7 +2,7 @@
 
 **Feature groups:** SHR-001, SHR-003 (metadata boundary), SHR-012 (bounded session and authorization controls)  
 **Implementation branch:** `pos/core-identity-workspaces`  
-**Lifecycle:** IMPLEMENTED pending exact-head CI and independent review  
+**Lifecycle:** VERIFIED for bounded PR #30 exact head `75373dbe1bcb0b62d09d32efa21a5a0e452c6cd2`; independent review and production release gates remain open  
 **Runtime:** .NET 10 / ASP.NET Core Identity  
 **Persistence:** EF Core SQLite 10.0.16  
 **Authentication:** ASP.NET Core Identity cookie scheme
@@ -43,7 +43,7 @@ All routes are under `/api/v1`.
 | GET | `/auth/me` | Session | Return the authenticated user ID, email, display name and role names |
 | POST | `/auth/logout` | Session + CSRF | Revoke the current cookie session; returns 204 |
 | GET | `/workspaces?page=1&pageSize=25` | Session | List only workspaces where the user has an active membership |
-| POST | `/workspaces` | Session + CSRF | Create a workspace and an Owner membership for the caller; returns 201 |
+| POST | `/workspaces` | Session + CSRF + `Idempotency-Key` | Create a workspace and an Owner membership for the caller; returns 201; an identical retry replays the resource and a changed request using the same key returns 409 |
 | GET | `/workspaces/{workspaceId}` | Session + membership | Read one workspace; non-members receive 404 to avoid resource-existence disclosure |
 
 The workspace page size is clamped to 1–100. The page number is clamped to a minimum of 1. Workspace slugs are unique and limited to lowercase ASCII letters, digits and hyphens.
@@ -85,9 +85,9 @@ The executable integration harness `tests/PersonalOfficeSuite.Identity.Tests` st
 8. workspace listing returns only the caller's memberships;
 9. invalid passwords produce a generic 401 response;
 10. an authenticated non-member cannot list or read another user's workspace;
-11. bootstrap cannot be reused and logout removes authenticated access.
+11. workspace creation replays an identical request and rejects a changed body using the same idempotency key;\n12. bootstrap cannot be reused and logout removes authenticated access.
 
-The exact-head .NET workflow builds and runs this harness, the existing API/engine contract checks, frontend tests/build, and the HTTP API smoke test. A result is VERIFIED only when the GitHub workflow completes on the exact commit SHA.
+The exact-head .NET workflow builds and runs this harness, the existing API/engine contract checks, frontend tests/build, and the HTTP API smoke test. The bounded PR #30 head `75373dbe1bcb0b62d09d32efa21a5a0e452c6cd2` passed: [.NET/API + frontend + 12 Identity integration groups + HTTP smoke](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53143976240), [Word regression](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53143976239), [repository boundary validation](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53143970077), and [.NET push verification](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53143970058).
 
 ## Explicitly not implemented
 
