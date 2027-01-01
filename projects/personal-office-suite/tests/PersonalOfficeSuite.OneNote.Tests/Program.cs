@@ -114,9 +114,12 @@ try
         "Appended page must appear at the end of the section.");
 
     service.RemovePage(path, "ideas", "second-page");
+    service.RemovePage(path, "ideas", "third-page");
+    service.RemovePage(path, "archive", "archive-page");
     snapshot = service.Inspect(path);
-    Require(snapshot.Sections.Single(section => section.Id == "ideas").Pages.All(page => page.Id != "second-page"),
-        "RemovePage must remove the requested page.");
+    Require(snapshot.Sections.Sum(section => section.Pages.Count) == 1
+        && snapshot.Sections.Single(section => section.Id == "ideas").Pages.Single().Id == "first-page",
+        "Page removal must retain the expected sole remaining page.");
 
     var beforeLastPageRemoval = HashFile(path);
     ExpectOneNoteException(
