@@ -81,6 +81,26 @@ public sealed class WorkspaceAuditEvent
     public string MetadataJson { get; set; } = "{}";
 }
 
+
+public sealed class IdempotencyRecord
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    public Guid ActorUserId { get; set; }
+
+    public ApplicationUser? Actor { get; set; }
+
+    public string Operation { get; set; } = string.Empty;
+
+    public string Key { get; set; } = string.Empty;
+
+    public string RequestHash { get; set; } = string.Empty;
+
+    public Guid ResourceId { get; set; }
+
+    public DateTimeOffset CreatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
+}
+
 public sealed class DatabaseSchemaVersion
 {
     public int Id { get; set; } = 1;
