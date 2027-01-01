@@ -37,7 +37,7 @@ try
                         "Initial notes",
                         [
                             new OneNoteBlockDefinition("heading-1", OneNoteBlockKind.Heading, "Project goals"),
-                            new OneNoteBlockDefinition("text-1", OneNoteBlockKind.Text, "The native notebook stores structured blocks."),
+                            new OneNoteBlockDefinition("text-1", OneNoteBlockKind.Text, "The native notebook stores structured blocks.\nSecond line remains part of the same text block."),
                             new OneNoteBlockDefinition("todo-1", OneNoteBlockKind.ToDo, "Review source material")
                         ],
                         [
@@ -78,6 +78,8 @@ try
         .Pages.Single(page => page.Id == "first-page");
     Require(firstPage.Title == "Initial notes", "Page title must round-trip.");
     Require(firstPage.Blocks.Count == 3, "Text, heading and ToDo blocks must round-trip.");
+    Require(firstPage.Blocks.Single(block => block.Id == "text-1").Text.Contains("\nSecond line", StringComparison.Ordinal),
+        "Newlines inside text blocks must round-trip.");
     Require(firstPage.Blocks.Single(block => block.Id == "todo-1").Kind == OneNoteBlockKind.ToDo,
         "ToDo block kind must round-trip.");
     Require(firstPage.Attachments.Single().FileName == "diagram.png",
@@ -178,6 +180,44 @@ try
     ExpectOneNoteException(
         () => service.Inspect(traversalPath),
         "ZIP path traversal entries must be rejected.");
+
+    var tamperedPath = Path.Combine(root, "tampered.posnote");
+    File.Copy(path, tamperedPath);
+    using (var archive = ZipFile.Open(tamperedPath, ZipArchiveMode.Update))
+    {
+        var payload = archive.GetEntry("attachments/diagram-1.bin")
+            ?? throw new InvalidOperationException("Expected attachment package entry.");
+        payload.Delete();
+        var replacement = archive.CreateEntry("attachments/diagram-1.bin");
+        using var output = replacement.Open();
+        output.Write(new byte[] { 0, 0, 0, 0 });
+    }
+    ExpectOneNoteException(
+        () => service.Inspect(tamperedPath),
+        "Attachment payload tampering must be detected by the stored SHA-256/length metadata.");
+
+    var duplicateAttachmentPath = Path.Combine(root, "duplicate-attachment.posnote");
+    ExpectOneNoteException(
+        () => service.Create(
+            duplicateAttachmentPath,
+            new OneNoteNotebookDefinition(
+                "Duplicate attachment IDs",
+                [
+                    new OneNoteSectionDefinition(
+                        "s1",
+                        "Section",
+                        [
+                            new OneNotePageDefinition(
+                                "p1", "Page 1", [],
+                                [new OneNoteAttachmentDefinition("same-id", "a.bin", "application/octet-stream", [1])]),
+                            new OneNotePageDefinition(
+                                "p2", "Page 2", [],
+                                [new OneNoteAttachmentDefinition("same-id", "b.bin", "application/octet-stream", [2])])
+                        ])
+                ])),
+        "Attachment IDs must be unique across the whole notebook package.");
+    Require(!File.Exists(duplicateAttachmentPath),
+        "Duplicate attachment ID rejection must not leave a partial notebook.");
 
     var corruptPath = Path.Combine(root, "corrupt.posnote");
     File.WriteAllText(corruptPath, "not a zip package", Encoding.UTF8);
