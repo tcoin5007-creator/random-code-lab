@@ -214,8 +214,7 @@ public sealed class PowerPointPresentationService
 
     private static SlideLayoutPart CreatePresentationParts(PresentationPart presentationPart)
     {
-        var presentation = presentationPart.Presentation
-            ?? throw new PowerPointDocumentException("Presentation root was not initialized.");
+        var presentation = presentationPart.Presentation ??= new P.Presentation();
 
         var slideMasterPart = presentationPart.AddNewPart<SlideMasterPart>();
         var slideLayoutPart = slideMasterPart.AddNewPart<SlideLayoutPart>();
