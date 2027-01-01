@@ -352,7 +352,7 @@ public sealed class PowerPointPresentationService
 
         slidePart.Slide = new P.Slide(
             new P.CommonSlideData(tree),
-            new D.ColorMapOverride(new D.MasterColorMapping()));
+            new P.ColorMapOverride(new D.MasterColorMapping()));
         slidePart.Slide.Save();
 
         var nextId = slideIds.Elements<P.SlideId>()
