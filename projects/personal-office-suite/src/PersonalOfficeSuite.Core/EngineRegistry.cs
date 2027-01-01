@@ -2,20 +2,20 @@ namespace PersonalOfficeSuite.Core;
 
 /// <summary>
 /// Read-only registry for the six approved product engines.
-/// All engines intentionally remain marked as planned until independently
-/// implemented and verified against their feature catalogs.
+/// Lifecycle status describes verified bounded implementation slices; it never
+/// implies complete compatibility with the corresponding Microsoft application.
 /// </summary>
 public static class EngineRegistry
 {
     private static readonly IReadOnlyList<EngineDescriptor> Engines =
         Array.AsReadOnly<EngineDescriptor>(
         [
-            new("word", "Word Engine", "partial", "0.1", "Initial DOCX create/read/append slice; full engine remains in progress."),
-            new("excel", "Excel Engine", "partial", "0.1", "Initial XLSX workbook/cell package slice; calculation and full engine remain in progress."),
-            new("powerpoint", "PowerPoint Engine", "planned", "0.1", "Slide authoring and presentation."),
-            new("outlook", "Outlook Engine", "planned", "0.1", "Email, calendar, contacts and tasks."),
-            new("onenote", "OneNote Engine", "planned", "0.1", "Notebook and free-form note management."),
-            new("access", "Access Engine", "planned", "0.1", "Relational data, queries, forms and reports.")
+            new("word", "Word Engine", "partial", "0.1", "Verified rich DOCX authoring and inspection slices for controlled fixtures; broad document preservation, layout, rendering and editor capabilities remain in progress."),
+            new("excel", "Excel Engine", "partial", "0.1", "Verified XLSX package, bounded formula kernel, worksheet/style/validation/table operations, AutoFilter metadata and native column/line charts across staged delivery branches; full spreadsheet semantics, filter execution, chart parity and UI remain in progress."),
+            new("powerpoint", "PowerPoint Engine", "partial", "0.1", "Verified bounded PPTX creation, slide title/body text, inspection, append/remove and Open XML package-validation slice; arbitrary-deck editing, shapes, media, charts, layout authoring, transitions, rendering and interchange remain in progress."),
+            new("outlook", "Outlook Engine", "planned", "0.1", "Email, calendar, contacts, tasks and mailbox interoperability are registered but have no engine implementation yet."),
+            new("onenote", "OneNote Engine", "planned", "0.1", "Notebook hierarchy, free-form pages, ink, tags and synchronization are registered but have no engine implementation yet."),
+            new("access", "Access Engine", "planned", "0.1", "Relational data, queries, forms and reports are registered but have no engine implementation yet.")
         ]);
 
     public static IReadOnlyList<EngineDescriptor> GetAll() => Engines;
