@@ -375,18 +375,30 @@ Not implemented in this slice: authentication, account/workspace selection, docu
 
 ## Identity and Workspace API — secure first integration slice
 
-The initial account/session/workspace boundary is implemented on branch pos/core-identity-workspaces, stacked after PR #28. The status remains **IMPLEMENTED pending exact-head CI and independent review** until the new branch's full workflow completes.
+PR #30 implements the first server-enforced account/session/workspace boundary on exact head \`75373dbe1bcb0b62d09d32efa21a5a0e452c6cd2\`. The bounded profile is **VERIFIED** against the test matrix below. This does not make the whole SHR-001, SHR-003 or SHR-012 capability groups complete.
 
-| Feature ID | Implemented subset | Status | Evidence boundary |
+| Feature ID | Verified subset | Status | Evidence boundary |
 |---|---|---|---|
-| SHR-001 | First-run-only administrator bootstrap with an environment-supplied one-time credential; ASP.NET Core Identity account creation; login/logout; authenticated principal endpoint | IMPLEMENTED pending exact-head CI | IdentityDatabaseInitializer, ApplicationUser, /api/v1/auth/*; no public self-registration, email verification, password reset or MFA |
-| SHR-001 | Workspace create/list/read, Owner membership for creator, active membership filtering on every read, non-member workspace ID disclosure prevention | IMPLEMENTED pending exact-head CI | Workspace, WorkspaceMember, SuiteIdentityDbContext; cross-user integration tests are required before VERIFIED |
-| SHR-012 | Secure HttpOnly/Secure/SameSite=Strict host cookie, antiforgery request token on mutations, password rules, five-failure lockout, login/bootstrap rate limits and security response headers | IMPLEMENTED pending exact-head CI | ASP.NET Core Identity cookie + antiforgery + RateLimiter; exact HTTPS integration checks required |
-| SHR-012 | Workspace audit event metadata with correlation ID and no document-content or credential fields | IMPLEMENTED pending exact-head CI | WorkspaceAuditEvent; audit retention/export and tamper resistance remain open |
-| SHR-003 | Initial SQLite identity schema with schema-version marker, fail-closed unknown-schema behavior and UTC tick converters | IMPLEMENTED pending exact-head CI | IdentityDatabaseInitializer; this is a fresh-install initializer, not a production upgrade-migration system |
+| SHR-001 | First-run-only administrator bootstrap with an out-of-band credential; ASP.NET Core Identity account creation; login/logout; authenticated-principal endpoint | VERIFIED for bounded PR #30 head | [.NET/API and integration run](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53143976240); no public registration, email verification, password reset or MFA |
+| SHR-001 | Workspace create/list/read, Owner membership for creator, active membership filtering on every read, non-member ID disclosure prevention | VERIFIED for bounded PR #30 head | 12 executable integration PASS groups include second-user isolation; run [53143976240](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53143976240) |
+| SHR-012 | Secure HttpOnly/Secure/SameSite=Strict host cookie, antiforgery request token on mutations, password rules, five-failure lockout, eight-per-minute IP rate limit and security response headers | VERIFIED for bounded PR #30 head | Cookie, CSRF, failed-login, logout and bootstrap tests in run [53143976240](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53143976240) |
+| SHR-012 | Workspace audit event metadata with correlation ID and no document-content or credential fields | VERIFIED for schema and emitted workspace operations in bounded PR #30 profile | \`WorkspaceAuditEvent\`; retention/export, tamper-evidence and operational monitoring remain open |
+| SHR-003 | Initial SQLite identity schema with schema-version marker, fail-closed unknown-schema behavior and UTC tick converters | VERIFIED for fresh-install schema bootstrap in bounded PR #30 profile | \`IdentityDatabaseInitializer\`; it is not a production schema-upgrade system |
+| SHR-011 | Idempotent workspace creation using request hash, unique actor/operation/key index, replay and conflicting-request rejection | VERIFIED for bounded PR #30 head | Positive replay and changed-request conflict tests in run [53143976240](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53143976240) |
+
+### Exact-head CI evidence
+
+| Gate | Run | Result |
+|---|---:|---|
+| .NET API build, engine contracts, frontend tests/typecheck/build, 12 Identity/Workspace integration PASS groups and HTTP smoke | [53143976240](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53143976240) | PASS |
+| Word DOCX round-trip, package preservation and visual/PDF regression | [53143976239](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53143976239) | PASS |
+| Repository docs/catalog/project-boundary validation | [53143970077](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53143970077) | PASS |
+| Push-triggered .NET verification on the same exact code head | [53143970058](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53143970058) | PASS |
+
+The .NET build completed with zero warnings and zero errors. The integration executable logged 12 PASS groups. These checks establish the bounded behavior listed here; they are not a substitute for independent code/security review.
 
 Detailed contract, bootstrap procedure, environment variables, cookie/CSRF model, data boundary and known limitations: [identity-workspace-first-slice.md](identity-workspace-first-slice.md).
 
-**Not yet exposed:** document metadata/content, uploads, download, editing, search, collaboration, connector credentials and plugin activation. The workspace identity boundary must pass exact-head integration tests before the immutable resource store is connected to user-facing document routes.
+**Not yet exposed:** document metadata/content, upload/download, editing, search, collaboration, connector credentials and plugin activation. The next delivery must connect immutable resource versions to this identity boundary and enforce membership/role checks for each document operation.
 
-**Release blockers:** EF schema migrations and backup/restore; Data Protection key encryption at rest; account recovery/email verification/MFA; member invitations and role administration; PostgreSQL/server multi-tenant profile; deployment behind enforced HTTPS; independent security review.
+**Release blockers:** versioned EF schema migrations and backup/restore; encrypted Data Protection key storage; account recovery/email verification/MFA; session inventory/revocation; member invitations and role administration; PostgreSQL/server multi-tenant profile; enforced HTTPS deployment; independent security review.
