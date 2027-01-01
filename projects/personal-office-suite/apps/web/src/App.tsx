@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   getEngines,
   getSystemStatus,
@@ -303,6 +303,7 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
 
   const t = text[language];
   const direction = language === 'fa' ? 'rtl' : 'ltr';
@@ -360,6 +361,22 @@ function App() {
     );
     void loadData(controller.signal).finally(() => window.clearTimeout(timeout));
   };
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target;
+      const isTypingTarget =
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        (target instanceof HTMLElement && target.isContentEditable);
+      if (event.key === '/' && !event.altKey && !event.ctrlKey && !event.metaKey && !isTypingTarget) {
+        event.preventDefault();
+        searchRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const filteredEngines = useMemo(
     () => filterEngines(engines, search),
@@ -513,6 +530,7 @@ function App() {
             <label className="search-box">
               <Icon name="search" size={18} />
               <input
+                ref={searchRef}
                 type="search"
                 value={search}
                 onChange={(event) => {
