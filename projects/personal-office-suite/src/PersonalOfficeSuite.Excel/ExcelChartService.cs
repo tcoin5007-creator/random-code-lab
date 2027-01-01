@@ -104,7 +104,9 @@ public sealed class ExcelChartService
                     heightRows);
                 drawingRoot.Append(anchor);
 
-                chartPart.ChartSpace.Save();
+                var chartSpace = chartPart.ChartSpace
+                    ?? throw new ExcelWorkbookException("ChartSpace could not be initialized.");
+                chartSpace.Save();
                 drawingRoot.Save();
                 worksheet.Save();
             }
@@ -142,13 +144,14 @@ public sealed class ExcelChartService
             foreach (var frame in drawingRoot.Descendants<Xdr.GraphicFrame>())
             {
                 var name = frame.NonVisualGraphicFrameProperties?.NonVisualDrawingProperties?.Name?.Value;
-                var chartReference = frame.Graphic?.GraphicData?.GetFirstChild<Xdr.ChartReference>();
+                var chartReference = frame.Graphic?.GraphicData?.GetFirstChild<C.ChartReference>();
                 if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(chartReference?.Id?.Value))
                     continue;
                 if (drawingsPart.GetPartById(chartReference.Id.Value) is not ChartPart chartPart)
                     continue;
 
-                var chart = chartPart.ChartSpace.GetFirstChild<C.Chart>();
+                var chartSpace = chartPart.ChartSpace;
+                var chart = chartSpace?.GetFirstChild<C.Chart>();
                 var plotArea = chart?.GetFirstChild<C.PlotArea>();
                 var bar = plotArea?.Elements<C.BarChart>().FirstOrDefault();
                 var line = plotArea?.Elements<C.LineChart>().FirstOrDefault();
@@ -191,7 +194,7 @@ public sealed class ExcelChartService
                     chartName,
                     StringComparison.OrdinalIgnoreCase))
                 ?? throw new ExcelWorkbookException($"Chart '{chartName}' was not found on worksheet '{worksheetName}'.");
-            var chartReference = frame.Graphic?.GraphicData?.GetFirstChild<Xdr.ChartReference>()
+            var chartReference = frame.Graphic?.GraphicData?.GetFirstChild<C.ChartReference>()
                 ?? throw new ExcelWorkbookException("Chart frame relationship is missing.");
             var relationId = chartReference.Id?.Value
                 ?? throw new ExcelWorkbookException("Chart relationship ID is missing.");
@@ -273,7 +276,7 @@ public sealed class ExcelChartService
                     new C.Index { Val = (uint)index },
                     new C.Order { Val = (uint)index },
                     new C.SeriesText(new C.StringReference(new C.Formula(headerRange))));
-                series.Append(new C.Marker { Symbol = C.MarkerStyleValues.Circle });
+                series.Append(new C.Marker(new C.Symbol { Val = C.MarkerStyleValues.Circle }));
                 series.Append(new C.CategoryAxisData(
                     new C.StringReference(new C.Formula(categoryRange))));
                 series.Append(new C.Values(
@@ -354,7 +357,7 @@ public sealed class ExcelChartService
             new D.Offset { X = 0L, Y = 0L },
             new D.Extents { Cx = 0L, Cy = 0L }));
         frame.Append(new D.Graphic(new D.GraphicData(
-            new Xdr.ChartReference { Id = drawingsPart.GetIdOfPart(chartPart) })
+            new C.ChartReference { Id = drawingsPart.GetIdOfPart(chartPart) })
         {
             Uri = ChartGraphicDataUri
         }));
@@ -405,7 +408,11 @@ public sealed class ExcelChartService
                     string.Equals(item.CellReference?.Value, FormatReference(column, rowIndex), StringComparison.OrdinalIgnoreCase));
                 if (cell is null || cell.CellFormula is not null)
                     continue;
-                if (cell.DataType?.Value is CellValues.InlineString or CellValues.SharedString or CellValues.Boolean or CellValues.Error)
+                var dataType = cell.DataType?.Value;
+                if (dataType == CellValues.InlineString
+                    || dataType == CellValues.SharedString
+                    || dataType == CellValues.Boolean
+                    || dataType == CellValues.Error)
                     throw new ExcelWorkbookException(
                         $"Chart value cell {FormatReference(column, rowIndex)} must contain a number or a formula.");
                 if (cell.CellValue?.Text is { Length: > 0 } text
