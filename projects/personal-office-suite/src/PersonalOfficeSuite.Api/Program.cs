@@ -13,6 +13,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using PersonalOfficeSuite.Core;
 using PersonalOfficeSuite.Identity;
+using PersonalOfficeSuite.Api;
 using PersonalOfficeSuite.Storage;
 
 var builder = WebApplication.CreateBuilder(args);
