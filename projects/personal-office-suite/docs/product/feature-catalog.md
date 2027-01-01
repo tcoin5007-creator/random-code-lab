@@ -259,3 +259,15 @@ The bounded operations below passed the PR #22 exact-head Excel, .NET/API, repos
 Evidence: PR #22 (POS-EXCEL-0004) exact-head workflows; the Excel test executable reports successful XLSX creation/value/formula storage, worksheet lifecycle/active-tab recovery, style/number-format round-trip, data-validation round-trip and native-table creation/removal.
 
 Limits: no conditional formatting, themes, data bars, icon sets, color scales, full style inheritance, user-entry-time validation UI, named-list resolution, calculated table columns, structured-reference rewriting, totals rows, table expansion or complete Excel-specific behavior. Native table creation rejects table/table and table/defined-name collisions rather than attempting implicit renaming. Worksheet rename/delete remain conservative and do not claim complete reference-graph rewriting.
+
+## Excel Engine implementation snapshot — advanced tables, AutoFilter and native charts
+
+This tranche is stacked on PR #22 and remains IMPLEMENTED until all exact-head workflows pass.
+
+| Feature ID | Implemented subset | Status | Evidence boundary |
+|---|---|---|---|
+| XLS-005 | Rename tables; bounded final-row resize; built-in table style flags; rename a table column and header with structured-reference guard; worksheet/table AutoFilter with exact-value criteria, multiple column filters, include-blanks, inventory and clear operations | IMPLEMENTED pending exact-head CI | ExcelTableService and ExcelAutoFilterService round-trip, overlap, reference-guard and atomicity tests |
+| XLS-008 | Native editable column and line charts; Worksheet Drawing/DrawingsPart/ChartPart relationships; series linked to worksheet cell ranges; list/remove and bounded source/anchor validation | IMPLEMENTED pending exact-head CI | ExcelChartService package relationship, source formula, multi-chart, removal and negative tests |
+
+Compatibility boundary: AutoFilter persists exact-value criteria but does not execute row visibility/filtering. Charts use formulas to reference source cells but the engine does not build full cached chart points or render chart previews. Only column and line charts are supported; no Microsoft Excel rendering parity is claimed.
+
