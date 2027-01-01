@@ -833,4 +833,4 @@ public sealed record SystemStatus(
     string ApiVersion,
     IReadOnlyList<EngineDescriptor> Engines);
 
-public partial class Program { }
+public sealed class ApiEntryPoint { }
