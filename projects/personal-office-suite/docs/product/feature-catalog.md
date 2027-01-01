@@ -292,3 +292,19 @@ PR #24 adds the first executable native PresentationML package service. This is 
 The acceptance executable has passed the controlled flow: create a two-slide presentation, validate, reopen and inspect title/text/order, append a slide, remove an interior slide, remove one of two remaining slides, reject removal of the sole remaining slide, reject invalid indexes and invalid definitions, reject overwriting without explicit permission, and verify byte-for-byte preservation after rejected operations.
 
 Compatibility boundary: this slice does not edit arbitrary external decks; does not provide arbitrary shape geometry, tables, images, audio/video, native charts, notes, comments, transitions, animations, user-defined masters/layouts/themes, presenter view, rendering/export, legacy format conversion, application UI or Microsoft PowerPoint rendering parity. Do not mark PPT-001/PPT-002 complete beyond the specific sub-capabilities in the table. All other PPT feature IDs remain open until independently implemented and verified.
+
+## Outlook Engine implementation snapshot — first RFC 5322 / MIME EML slice
+
+PR #25 adds a bounded local EML message-file engine using pinned `MimeKit.Core 5.2.1` (MIT). This is a partial implementation of the Outlook message/transport feature groups, not an Outlook mailbox client or provider integration.
+
+| Feature ID | Implemented subset | Status | Evidence boundary |
+|---|---|---|---|
+| OUT-002 | Create EML messages with one sender, bounded To/Cc/Bcc lists, Unicode subject/display names, plain-text and optional HTML body alternatives, bounded MIME attachments | IMPLEMENTED — exact-head verification pending | `OutlookMessageService.CreateEml`; synthetic message fixtures |
+| OUT-003 | Parse/inspect RFC 5322/MIME EML, read header/body/recipient/attachment metadata, decode a selected attachment and preserve attachment bytes on round-trip | IMPLEMENTED — exact-head verification pending | `OutlookMessageService.Inspect` and `ReadAttachment`; bounded parser options and attachment limits |
+| OUT-012 | EML creation/read path for the portable message-file subset only | PARTIAL | No MSG/PST, ICS/vCard, IMAP, SMTP, Exchange, Graph or Outlook mailbox interoperability yet |
+
+Acceptance cases include Unicode subject round-trip, To/Cc/Bcc, multipart/alternative, attachment metadata and byte equality, no-overwrite and source hash preservation, invalid mailbox/header/filename rejection, attachment count and index limits, empty EML rejection and no partial output after invalid creates.
+
+Security boundary: HTML is returned as inert data and must be sanitized before UI rendering. Attachments are not executed. The parser applies MIME nesting/header/address-group limits and the service bounds package/body/attachment sizes. No transport or live account credentials are included.
+
+This slice does not complete OUT-001 through OUT-012. Outlook account/profile, mailbox folders/sync, search, threads, flags/categories/rules, calendar/meetings, contacts, tasks, provider adapters, OAuth consent/token lifecycle, S/MIME, phishing detection, malware scanning, UI, offline cache and collaboration remain open.
