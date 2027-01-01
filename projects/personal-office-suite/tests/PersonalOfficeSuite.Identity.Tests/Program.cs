@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.EntityFrameworkCore;
 using PersonalOfficeSuite.Identity;
 
 [assembly: WebApplicationFactoryContentRoot(
@@ -230,6 +231,9 @@ try
             "An idempotency key reused with a different request must be rejected.");
     }
     Console.WriteLine("PASS: workspace creation is idempotent and conflicting key reuse is rejected.");
+
+    await ExerciseV1ToV2MigrationAsync(factory.Services, workspaceId);
+    Console.WriteLine("PASS: additive SQLite v1-to-v2 migration preserves identity/workspace rows and creates the document catalog.");
 
 
     // The native document API stores bounded inert package bytes and immutable versions.
@@ -548,7 +552,7 @@ try
     }
     Console.WriteLine("PASS: logout invalidates the browser's authenticated session.");
 
-    Console.WriteLine("Identity, workspace and document integration checks completed: 21 PASS groups.");
+    Console.WriteLine("Identity, workspace and document integration checks completed: 22 PASS groups.");
 }
 finally
 {
@@ -563,6 +567,37 @@ finally
     {
         // Keep the test outcome even if temporary cleanup is blocked by the OS.
     }
+}
+
+static async Task ExerciseV1ToV2MigrationAsync(
+    IServiceProvider services,
+    Guid existingWorkspaceId)
+{
+    await using var scope = services.CreateAsyncScope();
+    var database = scope.ServiceProvider.GetRequiredService<SuiteIdentityDbContext>();
+    var initializer = scope.ServiceProvider.GetRequiredService<IdentityDatabaseInitializer>();
+
+    await database.Database.ExecuteSqlRawAsync(
+        """DROP TABLE IF EXISTS "WorkspaceDocuments";""");
+    await database.Database.ExecuteSqlRawAsync(
+        """UPDATE "DatabaseSchemaVersions" SET "Version" = 1 WHERE "Id" = 1;""");
+
+    await initializer.InitializeAsync();
+
+    var version = await database.DatabaseSchemaVersions
+        .AsNoTracking()
+        .Where(item => item.Id == 1)
+        .Select(item => item.Version)
+        .SingleAsync();
+
+    Require(version == IdentityDatabaseInitializer.CurrentSchemaVersion,
+        "The SQLite migration did not advance the schema marker.");
+    Require(await database.WorkspaceDocuments.CountAsync() == 0,
+        "The migrated document catalog should be empty for a v1 database.");
+    Require(await database.Workspaces.AnyAsync(item => item.Id == existingWorkspaceId),
+        "The v1-to-v2 migration must preserve existing workspace rows.");
+    Require(await database.Users.AnyAsync(user => user.Email == "owner@example.test"),
+        "The v1-to-v2 migration must preserve existing identity rows.");
 }
 
 static async Task CreateNonMemberAsync(
