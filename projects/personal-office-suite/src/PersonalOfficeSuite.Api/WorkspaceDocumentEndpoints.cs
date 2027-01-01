@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Routing;
 using PersonalOfficeSuite.Identity;
 using PersonalOfficeSuite.Storage;
 
@@ -65,13 +66,13 @@ public static class WorkspaceDocumentEndpoints
                 && document.Status == "Active");
 
         var total = await query.CountAsync(cancellationToken);
-        var items = await query
+        var documents = await query
             .OrderByDescending(document => document.UpdatedAtUtc)
             .ThenBy(document => document.Id)
             .Skip((currentPage - 1) * size)
             .Take(size)
-            .Select(document => ToSummary(document))
             .ToListAsync(cancellationToken);
+        var items = documents.Select(ToSummary).ToArray();
 
         return Results.Ok(new PagedDocumentResponse(items, currentPage, size, total));
     }
@@ -99,7 +100,7 @@ public static class WorkspaceDocumentEndpoints
             return access.Error;
         }
 
-        if (!CanWrite(access.Role!.Value))
+        if (!CanWrite(access.Role!.Role))
         {
             return Results.Forbid();
         }
@@ -163,6 +164,8 @@ public static class WorkspaceDocumentEndpoints
         var workspaceKey = workspaceId.ToString("N");
         var actorKey = actorId.ToString("N");
         const string operation = "document.create";
+        var requestHash = ComputeDocumentRequestHash(
+            workspaceId, profile.EngineId, fileName, contentType, title);
 
         var previous = await database.IdempotencyRecords
             .AsNoTracking()
@@ -183,14 +186,15 @@ public static class WorkspaceDocumentEndpoints
             if (existing is null
                 || existing.EngineId != profile.EngineId
                 || existing.FileName != fileName
-                || existing.ContentType != contentType)
+                || existing.ContentType != contentType
+                || !string.Equals(previous.RequestHash, requestHash, StringComparison.Ordinal))
             {
                 return Results.Conflict(new { code = "idempotency_key_reused_or_resource_unavailable" });
             }
 
             try
             {
-                var replayedVersion = await resourceStore.PutVersionAsync(
+                await resourceStore.PutVersionAsync(
                     workspaceKey,
                     existing.ResourceId,
                     existing.ResourceType,
@@ -247,10 +251,7 @@ public static class WorkspaceDocumentEndpoints
             ActorUserId = actorId,
             Operation = operation,
             Key = idempotencyKey,
-            RequestHash = Convert.ToHexString(
-                System.Security.Cryptography.SHA256.HashData(
-                    System.Text.Encoding.UTF8.GetBytes(
-                        $"{workspaceId:N}|{profile.EngineId}|{fileName}|{contentType}"))),
+            RequestHash = requestHash,
             ResourceId = documentId,
             CreatedAtUtc = now
         });
@@ -835,6 +836,19 @@ public static class WorkspaceDocumentEndpoints
                 detail: "Refresh the CSRF token and retry the request.",
                 statusCode: StatusCodes.Status400BadRequest);
         }
+    }
+
+    private static string ComputeDocumentRequestHash(
+        Guid workspaceId,
+        string engineId,
+        string fileName,
+        string contentType,
+        string title)
+    {
+        var canonical = $"{workspaceId:N}\\n{engineId}\\n{fileName}\\n{contentType}\\n{title}";
+        return Convert.ToHexString(
+            System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(canonical)));
     }
 
     private static string? GetIdempotencyKey(HttpContext context)
