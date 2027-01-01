@@ -15,7 +15,9 @@
 | Excel initial XLSX package | PR #7 merged; workbook/worksheet and literal text, numeric and Boolean cell round-trip plus package validation passed | Does not establish complete workbook semantics or UI |
 | Excel bounded formula kernel | PR #11 merged; parser/AST, typed values, operators, references/ranges, dependency/cycle handling, starter function subset and cached-result persistence implemented and tested | Not full Excel semantics: date/time system, full coercion/locale, cross-sheet/defined-name/structured refs, dynamic arrays, volatile/iterative calculation, complete function catalogue and differential conformance remain open |
 | Plugin package manager v1 | PR #15 merged; signed `.posplug` build, RSA-PSS verification, trust store, bounded archive checks, local install/list/uninstall CLI and adversarial lifecycle tests passed on exact PR head | Packages remain InstalledDisabled. No sandboxed runtime, permission enforcement/broker, consent UX, enable/activate, update channel, remote repository or rollback transaction |
-| PowerPoint / Outlook / OneNote / Access | Registered as planned engines | No executable product implementation yet |
+| PowerPoint | First native PPTX package slice in PR #24: create/inspect, slide text, append/remove, OpenXmlValidator, atomic-failure and LibreOffice Impress 26.2.7.3 PDF smoke; exact current-head PowerPoint/.NET/API/repository checks passed on `0a3575ca604a01b70e41bc07abf0e03f4935b9c9` | Partial only. No arbitrary-deck editing/preservation, shapes/media/charts, advanced masters/layouts, notes/review, transitions/animations, full rendering/export/interchange, UI or Microsoft PowerPoint parity |
+| Outlook | First local RFC 5322/MIME EML message-file slice in PR #25: create/inspect, To/Cc/Bcc, Unicode headers, multipart alternatives and bounded attachment round-trip using MimeKit.Core 5.2.1 | Partial only pending exact-head CI. No mailbox accounts, Exchange/Graph/IMAP/SMTP transport, calendar, contacts, tasks, rules, search, sync, UI or live provider integration |
+| OneNote / Access | Registered as planned engines | No executable product implementation yet |
 
 ## 2. Release-level definition of done
 
@@ -269,7 +271,7 @@ Current open delivery PRs:
 - [PR #22 — worksheet lifecycle, styles, data validation and base native tables](https://github.com/tcoin5007-creator/random-code-lab/pull/22) — Ready for review; exact-head Excel, .NET/API, repository-validation and Python 3.10–3.13 CI passed; not merged.
 - [PR #23 — advanced native tables, AutoFilter and charts](https://github.com/tcoin5007-creator/random-code-lab/pull/23) — Ready for review; stacked on PR #22; exact head c8ca7f81c56d73605bf29398a00590167a857a49; Excel, .NET/API and repository-validation CI passed; no external review threads; not merged.
 
-Merge sequence: merge PR #22 first; retarget PR #23 to main and rerun all applicable checks; then retarget PR #24 to main and rerun its PowerPoint, .NET/API and repository-validation gates. Merge PR #24 only after its dependency chain is integrated and its exact-head checks pass. The project repository currently reports public; the owner’s explicit private-repository requirement must be satisfied before publishing this delivery to main.
+Merge sequence: merge PR #22 first; retarget PR #23 to main and rerun all applicable checks; then retarget PR #24 to main and rerun its PowerPoint, .NET/API, repository-validation and independent Impress gates; then retarget PR #25 to main and rerun Outlook, .NET/API and repository-validation gates. Merge each PR only after its dependency chain is integrated and its exact-head checks pass. The project repository currently reports public; the owner’s explicit private-repository requirement must be satisfied before publishing this delivery to main.
 
 Useful merged PRs:
 - [PR #5 — foundation and initial Word engine](https://github.com/tcoin5007-creator/random-code-lab/pull/5)
