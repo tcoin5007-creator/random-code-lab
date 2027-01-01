@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>PersonalOfficeSuite.Outlook</RootNamespace>
+    <AssemblyName>PersonalOfficeSuite.Outlook</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="MimeKit.Core" Version="5.2.1" />
+    <ProjectReference Include="../PersonalOfficeSuite.Core/PersonalOfficeSuite.Core.csproj" />
+  </ItemGroup>
+</Project>

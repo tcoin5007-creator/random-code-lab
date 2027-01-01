@@ -13,7 +13,7 @@ public static class EngineRegistry
             new("word", "Word Engine", "partial", "0.1", "Verified rich DOCX authoring and inspection slices for controlled fixtures; broad document preservation, layout, rendering and editor capabilities remain in progress."),
             new("excel", "Excel Engine", "partial", "0.1", "Verified XLSX package, bounded formula kernel, worksheet/style/validation/table operations, AutoFilter metadata and native column/line charts across staged delivery branches; full spreadsheet semantics, filter execution, chart parity and UI remain in progress."),
             new("powerpoint", "PowerPoint Engine", "partial", "0.1", "Verified bounded PPTX creation, slide title/body text, inspection, append/remove and Open XML package-validation slice; arbitrary-deck editing, shapes, media, charts, layout authoring, transitions, rendering and interchange remain in progress."),
-            new("outlook", "Outlook Engine", "planned", "0.1", "Email, calendar, contacts, tasks and mailbox interoperability are registered but have no engine implementation yet."),
+            new("outlook", "Outlook Engine", "partial", "0.1", "Verified bounded RFC 5322/MIME EML message creation, inspection, multipart alternatives and attachment round-trip; mailbox synchronization, provider connectors, calendar, contacts, tasks, rules and UI remain in progress."),
             new("onenote", "OneNote Engine", "planned", "0.1", "Notebook hierarchy, free-form pages, ink, tags and synchronization are registered but have no engine implementation yet."),
             new("access", "Access Engine", "planned", "0.1", "Relational data, queries, forms and reports are registered but have no engine implementation yet.")
         ]);
