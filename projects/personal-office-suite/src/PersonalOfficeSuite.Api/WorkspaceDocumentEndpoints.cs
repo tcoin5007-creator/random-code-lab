@@ -394,7 +394,7 @@ public static class WorkspaceDocumentEndpoints
             return access.Error;
         }
 
-        if (!CanWrite(access.Role!.Value))
+        if (!CanWrite(access.Role!.Role))
         {
             return Results.Forbid();
         }
@@ -670,7 +670,7 @@ public static class WorkspaceDocumentEndpoints
             return access.Error;
         }
 
-        if (!CanWrite(access.Role!.Value))
+        if (!CanWrite(access.Role!.Role))
         {
             return Results.Forbid();
         }
