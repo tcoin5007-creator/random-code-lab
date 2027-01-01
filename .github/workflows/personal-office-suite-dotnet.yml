@@ -20,6 +20,7 @@ on:
       - "projects/personal-office-suite/src/**"
       - "projects/personal-office-suite/tests/**"
       - "projects/personal-office-suite/scripts/smoke_test_api.py"
+      - "projects/personal-office-suite/apps/web/**"
       - "projects/personal-office-suite/global.json"
       - "projects/personal-office-suite/Directory.Build.props"
       - ".github/workflows/personal-office-suite-dotnet.yml"
