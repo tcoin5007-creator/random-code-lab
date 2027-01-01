@@ -38,7 +38,6 @@ Require(
 Require(
     engines.Single(engine => engine.Id == "onenote").LifecycleStatus == "partial",
     "OneNote Engine must report its native .posnote notebook slice without claiming .one/.onepkg compatibility.");
-    "Product engines without an implemented slice must remain planned.");
 Require(
     engines.All(engine => engine.ContractVersion == "0.1"),
     "All foundation engine descriptors must use contract version 0.1.");
