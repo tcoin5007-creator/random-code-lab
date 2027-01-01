@@ -239,7 +239,7 @@ auth.MapPost("/bootstrap", async (
         .ExecuteUpdateAsync(
             setters => setters
                 .SetProperty(state => state.IsCompleted, true)
-                .SetProperty(state => state.CompletedAtUtc, DateTimeOffset.UtcNow),
+                .SetProperty(state => state.CompletedAtUtc, (DateTimeOffset?)DateTimeOffset.UtcNow),
             cancellationToken);
 
     if (claimed != 1)
@@ -349,7 +349,7 @@ auth.MapPost("/login", async (
     }
 
     var roles = await userManager.GetRolesAsync(user);
-    httpContext.Response.Headers.CacheControl = "no-store";
+    httpContext.Response.Headers["Cache-Control"] = "no-store";
     return Results.Ok(ToUserSummary(user, roles));
 })
 .AllowAnonymous()
