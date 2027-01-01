@@ -380,7 +380,8 @@ public sealed class ExcelAutoFilterService
     private static void InsertAutoFilterInWorksheetOrder(Worksheet worksheet, AutoFilter filter)
     {
         var following = worksheet.ChildElements.FirstOrDefault(child => child.LocalName is
-            "mergeCells" or "phoneticPr" or "conditionalFormatting" or "dataValidations"
+            "sortState" or "dataConsolidate" or "customSheetViews"
+            or "mergeCells" or "phoneticPr" or "conditionalFormatting" or "dataValidations"
             or "hyperlinks" or "printOptions" or "pageMargins" or "pageSetup" or "headerFooter"
             or "rowBreaks" or "colBreaks" or "customProperties" or "cellWatches"
             or "ignoredErrors" or "smartTags" or "drawing" or "legacyDrawing"
