@@ -7,5 +7,6 @@
   <ItemGroup>
     <ProjectReference Include="../PersonalOfficeSuite.Core/PersonalOfficeSuite.Core.csproj" />
     <ProjectReference Include="../PersonalOfficeSuite.Identity/PersonalOfficeSuite.Identity.csproj" />
+    <ProjectReference Include="../PersonalOfficeSuite.Storage/PersonalOfficeSuite.Storage.csproj" />
   </ItemGroup>
 </Project>
