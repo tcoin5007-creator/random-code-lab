@@ -13,6 +13,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using PersonalOfficeSuite.Core;
 using PersonalOfficeSuite.Identity;
+using PersonalOfficeSuite.Storage;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -51,6 +52,14 @@ builder.Services.AddDbContext<SuiteIdentityDbContext>(options =>
     options.UseSqlite(connectionString, sqlite => sqlite.CommandTimeout(30)));
 
 builder.Services.AddScoped<IdentityDatabaseInitializer>();
+
+var resourceStoreRoot = builder.Configuration["Storage:RootPath"]
+    ?? Environment.GetEnvironmentVariable("POS_RESOURCE_STORE_DIRECTORY")
+    ?? Path.Combine(dataDirectory, "resources");
+builder.Services.AddSingleton(new LocalResourceStore(
+    resourceStoreRoot,
+    new LocalResourceStoreOptions(
+        MaximumBlobBytes: WorkspaceDocumentEndpoints.MaximumDocumentBytes)));
 
 builder.Services
     .AddIdentityCore<ApplicationUser>(options =>
@@ -656,6 +665,8 @@ workspaces.MapPost("/", async Task<IResult> (
         $"/api/v1/workspaces/{workspace.Id:D}",
         ToWorkspaceSummary(workspace, WorkspaceRole.Owner));
 });
+
+app.MapWorkspaceDocumentEndpoints();
 
 app.Run();
 
