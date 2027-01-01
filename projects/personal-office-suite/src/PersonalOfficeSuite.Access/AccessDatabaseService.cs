@@ -192,6 +192,7 @@ public sealed class AccessDatabaseService
             var tableNames = new List<string>();
             while (reader.Read())
                 tableNames.Add(reader.GetString(0));
+            reader.Close();
 
             if (tableNames.Count > MaximumTables)
                 throw new AccessDatabaseException("The database contains more tables than the supported limit.");
@@ -399,9 +400,9 @@ public sealed class AccessDatabaseService
                 columnSnapshots.Add(new AccessColumnSnapshot(
                     Name: reader.GetString(1),
                     DataType: reader.GetString(2),
-                    IsNullable: reader.GetInt32(3) == 0,
+                    IsNullable: reader.GetInt32(3) == 0 && reader.GetInt32(5) == 0,
                     IsPrimaryKey: reader.GetInt32(5) > 0,
-                    IsUnique: false,
+                    IsUnique: reader.GetInt32(5) > 0,
                     ReferencesTable: null,
                     ReferencesColumn: null));
             }
@@ -649,9 +650,13 @@ public sealed class AccessDatabaseService
         {
             if (!tables.TryGetValue(column.ReferencesTable!, out var parent))
                 throw new AccessDatabaseException($"Referenced table '{column.ReferencesTable}' does not exist.");
-            if (!parent.Columns.Any(item =>
-                string.Equals(item.Name, column.ReferencesColumn, StringComparison.OrdinalIgnoreCase)))
+            var referencedColumn = parent.Columns.FirstOrDefault(item =>
+                string.Equals(item.Name, column.ReferencesColumn, StringComparison.OrdinalIgnoreCase));
+            if (referencedColumn is null)
                 throw new AccessDatabaseException($"Referenced column '{column.ReferencesColumn}' does not exist.");
+            if (!referencedColumn.IsPrimaryKey && !referencedColumn.IsUnique)
+                throw new AccessDatabaseException(
+                    $"Referenced column '{column.ReferencesColumn}' must be a primary key or unique column.");
         }
     }
 
