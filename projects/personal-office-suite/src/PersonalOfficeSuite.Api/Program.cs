@@ -7,6 +7,9 @@ builder.Services.AddHealthChecks();
 
 var app = builder.Build();
 
+app.UseDefaultFiles();
+app.UseStaticFiles();
+
 app.MapHealthChecks(
     "/health/live",
     new HealthCheckOptions
