@@ -274,7 +274,7 @@ public sealed class AccessDatabaseService
                     command.ExecuteNonQuery();
                 }
 
-                insertedIds.Add(connection.LastInsertRowId);
+                insertedIds.Add(ExecuteScalarLong(connection, transaction, "SELECT last_insert_rowid();"));
             }
 
             transaction.Commit();
@@ -729,6 +729,17 @@ public sealed class AccessDatabaseService
         command.Transaction = transaction;
         command.CommandText = sql;
         command.ExecuteNonQuery();
+    }
+
+    private static long ExecuteScalarLong(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string sql)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = sql;
+        return Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture);
     }
 
     private static int ExecuteScalarInt(SqliteConnection connection, string sql)
