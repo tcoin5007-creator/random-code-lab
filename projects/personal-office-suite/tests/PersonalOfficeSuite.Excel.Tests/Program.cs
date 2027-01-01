@@ -939,7 +939,9 @@ try
     tableService.RemoveTable(tablePath, "Data", "SalesTable");
     Require(tableService.ListTables(tablePath).Count == 0, "Removed table must not remain in the table inventory.");
     Require(service.Validate(tablePath).Count == 0, "Workbook after table removal and AutoFilter operations must pass OpenXmlValidator.");
-    Console.WriteLine("PASS: native table create/rename/resize/style/column updates, table/worksheet AutoFilter round-trip, and native column/line chart source relationships and removal.");
+    Console.WriteLine("PASS: advanced native tables — rename, resize, style flags, column metadata, structured-reference guards and atomic rejection.");
+    Console.WriteLine("PASS: worksheet/table AutoFilter — exact-value multi-column criteria, include-blanks, inventory, clear operations and overlap rejection.");
+    Console.WriteLine("PASS: native column/line charts — series-to-cell formulas, DrawingsPart/ChartPart relationships, inventory, isolated removal and invalid-input atomicity.");
 
 
 }
