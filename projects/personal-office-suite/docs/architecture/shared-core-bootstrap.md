@@ -14,9 +14,11 @@ The initial executable slice introduces:
 
 ## Explicit status
 
-The six engines are registered as `planned`. The registry is a discovery contract only; it does not contain Word, Excel, PowerPoint, Outlook, OneNote or Access functionality.
+The six engines are registered as `partial` because each now has at least one bounded implementation slice. The descriptors remain metadata; they do not claim that any engine is feature-complete or has Microsoft Office parity.
 
-The Word Engine now has a separate DOCX library and local CLI, but this API host still does not expose document upload or editing endpoints. Word is reported as `partial`; Excel, PowerPoint, Outlook, OneNote and Access remain `planned`. The API currently has no authentication, persistence, file upload, mailbox connection, plugin loading or cron execution. These must not be exposed to an untrusted network until their security and authorization layers are implemented.
+A first identity and workspace API slice is implemented on branch `pos/core-identity-workspaces`, stacked after the web dashboard PR #28. It uses ASP.NET Core Identity with a local SQLite store, a first-run-only administrator bootstrap token, secure application cookies, antiforgery request tokens, authentication rate limits, password lockout, workspace membership and server-side workspace isolation. The API exposes login/logout/me and workspace create/list/read endpoints; it does not expose document content or upload endpoints. This branch remains pending exact-head CI and independent review.
+
+The identity database bootstrap uses EF Core EnsureCreated only for an empty database and records schema version 1. Unknown non-empty schemas fail closed. This is not yet an upgrade-migration system. Data Protection keys are persisted in a local directory but are not yet encrypted at rest. Production schema migration/restore, key encryption, account recovery/MFA, workspace membership administration, PostgreSQL, HTTPS deployment and security review remain open.
 
 ## Endpoints
 
@@ -24,7 +26,7 @@ The Word Engine now has a separate DOCX library and local CLI, but this API host
 |---|---|---|
 | GET | `/health/live` | Process liveness |
 | GET | `/api/v1/system/status` | Foundation phase and engine registry |
-| GET | `/api/v1/engines` | Engine discovery metadata |
+| GET | `/api/v1/engines` | Engine discovery metadata |\n| GET | `/api/v1/auth/csrf` | Issue antiforgery cookie and request token |\n| POST | `/api/v1/auth/bootstrap` | One-time first administrator bootstrap |\n| POST | `/api/v1/auth/login` | Create authenticated session with rate limit and lockout |\n| GET | `/api/v1/auth/me` | Current authenticated principal |\n| POST | `/api/v1/auth/logout` | Revoke current session (CSRF required) |\n| GET | `/api/v1/workspaces` | List only caller memberships |\n| POST | `/api/v1/workspaces` | Create workspace and Owner membership (CSRF required) |\n| GET | `/api/v1/workspaces/{workspaceId}` | Read workspace only if caller is a member |
 
 The liveness endpoint does not claim database or object-storage readiness. Readiness checks will be added when external dependencies are introduced.
 
