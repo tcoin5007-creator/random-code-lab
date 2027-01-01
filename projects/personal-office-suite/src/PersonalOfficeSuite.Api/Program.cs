@@ -539,7 +539,7 @@ workspaces.MapPost("/", async Task<IResult> (
         ? null
         : NormalizeSlug(request.Slug);
 
-    if (requestedSlug is not null && requestedSlug.Length is < 3 or > 96)
+    if (requestedSlug is not null && (requestedSlug.Length < 3 || requestedSlug.Length > 96))
     {
         return Results.ValidationProblem(new Dictionary<string, string[]>
         {
