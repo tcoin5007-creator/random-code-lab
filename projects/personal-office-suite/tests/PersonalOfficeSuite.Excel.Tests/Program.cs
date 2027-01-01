@@ -820,10 +820,54 @@ try
     Require(HashFile(tablePath).SequenceEqual(beforeReferencedTableRename),
         "Rejected structured-reference table rename must preserve source bytes.");
 
+    var filterService = new ExcelAutoFilterService();
+    filterService.ApplyTableValueFilter(tablePath, "Data", "SalesTable", 0, ["North"]);
+    filterService.ApplyTableValueFilter(tablePath, "Data", "SalesTable", 1, ["100", "200"]);
+    var tableFilters = filterService.ListTableFilters(tablePath, "Data", "SalesTable").Single();
+    Require(tableFilters.Range == "A1:C3", "Table AutoFilter must retain the native table range.");
+    Require(tableFilters.Columns.Count == 2, "Multiple table column filters must coexist.");
+    Require(tableFilters.Columns.Single(item => item.ColumnIndex == 0).Values.SequenceEqual(["North"]),
+        "Table exact-value filter criteria must round-trip.");
+    Require(tableFilters.Columns.Single(item => item.ColumnIndex == 1).Values.SequenceEqual(["100", "200"]),
+        "Table filter values must be stored in the selected column.");
+    filterService.ClearTableColumnFilter(tablePath, "Data", "SalesTable", 0);
+    Require(filterService.ListTableFilters(tablePath, "Data", "SalesTable").Single().Columns.Count == 1,
+        "Clearing one table column filter must preserve other column filters.");
+    filterService.ClearTableAutoFilter(tablePath, "Data", "SalesTable");
+    Require(filterService.ListTableFilters(tablePath, "Data", "SalesTable").Count == 0,
+        "Clearing table AutoFilter must remove only filter metadata.");
+
+    service.SetText(tablePath, "Data", "E1", "Status");
+    service.SetText(tablePath, "Data", "F1", "Desk");
+    service.SetText(tablePath, "Data", "E2", "Open");
+    service.SetText(tablePath, "Data", "F2", "North");
+    service.SetText(tablePath, "Data", "E3", "Closed");
+    service.SetText(tablePath, "Data", "F3", "South");
+    filterService.SetWorksheetAutoFilter(tablePath, "Data", "E1:F3");
+    filterService.ApplyWorksheetValueFilter(tablePath, "Data", 0, ["Open"]);
+    filterService.ApplyWorksheetValueFilter(tablePath, "Data", 1, ["North", "South"], includeBlanks: true);
+    var worksheetFilters = filterService.ListWorksheetFilters(tablePath, "Data").Single();
+    Require(worksheetFilters.Range == "E1:F3", "Worksheet AutoFilter range must round-trip.");
+    Require(worksheetFilters.Columns.Count == 2, "Worksheet filters must support multiple columns.");
+    Require(worksheetFilters.Columns.Single(item => item.ColumnIndex == 1).IncludesBlanks,
+        "Worksheet filter must preserve the include-blanks flag.");
+    var beforeInvalidFilter = HashFile(tablePath);
+    ExpectExcelException(
+        () => filterService.ApplyWorksheetValueFilter(tablePath, "Data", 3, ["x"]),
+        "Filter column indexes outside the AutoFilter range must be rejected.");
+    Require(HashFile(tablePath).SequenceEqual(beforeInvalidFilter),
+        "Rejected filter criteria must preserve the original workbook bytes.");
+    filterService.ClearWorksheetColumnFilter(tablePath, "Data", 0);
+    Require(filterService.ListWorksheetFilters(tablePath, "Data").Single().Columns.Count == 1,
+        "Clearing a worksheet column filter must retain other filter criteria.");
+    filterService.ClearWorksheetAutoFilter(tablePath, "Data");
+    Require(filterService.ListWorksheetFilters(tablePath, "Data").Count == 0,
+        "Clearing worksheet AutoFilter must remove only filter metadata.");
+
     tableService.RemoveTable(tablePath, "Data", "SalesTable");
     Require(tableService.ListTables(tablePath).Count == 0, "Removed table must not remain in the table inventory.");
-    Require(service.Validate(tablePath).Count == 0, "Workbook after table removal must pass OpenXmlValidator.");
-    Console.WriteLine("PASS: native table creation, auto-filter relationship, unique headers, overlap and removal.");
+    Require(service.Validate(tablePath).Count == 0, "Workbook after table removal and AutoFilter operations must pass OpenXmlValidator.");
+    Console.WriteLine("PASS: native table create/rename/resize/style/column updates and table/worksheet AutoFilter round-trip, overlap guards and removal.");
 
 
 }
