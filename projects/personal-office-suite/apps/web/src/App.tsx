@@ -270,7 +270,7 @@ function StatusPill({ status, language }: { status: string; language: Language }
   };
 
   return (
-    <span className={\`status-pill \${item.className}\`}>
+    <span className={`status-pill ${item.className}`}>
       <span className="status-dot" />
       {language === 'fa' ? item.fa : item.en}
     </span>
@@ -288,7 +288,7 @@ function EngineIcon({ id }: { id: string }) {
   };
   const name = iconName[id] ?? 'file';
   return (
-    <span className={\`engine-icon engine-icon-\${id}\`}>
+    <span className={`engine-icon engine-icon-${id}`}>
       <Icon name={name} size={22} />
     </span>
   );
@@ -402,7 +402,7 @@ function App() {
       key={engine.id}
       type="button"
       onClick={() => isEngineId(engine.id) && navigate(engine.id)}
-      aria-label={\`\${engine.displayName}: \${t.openDetails}\`}
+      aria-label={`${engine.displayName}: ${t.openDetails}`}
     >
       <div className="engine-card-top">
         <EngineIcon id={engine.id} />
@@ -423,7 +423,7 @@ function App() {
         {language === 'fa' ? 'رفتن به محتوای اصلی' : 'Skip to main content'}
       </a>
 
-      <aside className={\`sidebar \${mobileNavOpen ? 'sidebar-open' : ''}\`}>
+      <aside className={`sidebar ${mobileNavOpen ? 'sidebar-open' : ''}`}>
         <div className="brand-lockup">
           <div className="brand-mark">P</div>
           <div>
@@ -443,7 +443,7 @@ function App() {
         <div className="sidebar-group-label">{t.workspace}</div>
         <nav className="primary-nav" aria-label={t.workspace}>
           <button
-            className={\`nav-item \${activeView === 'dashboard' ? 'nav-item-active' : ''}\`}
+            className={`nav-item ${activeView === 'dashboard' ? 'nav-item-active' : ''}`}
             type="button"
             onClick={() => navigate('dashboard')}
             aria-current={activeView === 'dashboard' ? 'page' : undefined}
@@ -462,7 +462,7 @@ function App() {
             const engine = engines.find((item) => item.id === id);
             return (
               <button
-                className={\`nav-item \${activeView === id ? 'nav-item-active' : ''}\`}
+                className={`nav-item ${activeView === id ? 'nav-item-active' : ''}`}
                 key={id}
                 type="button"
                 onClick={() => navigate(id)}
@@ -490,7 +490,7 @@ function App() {
               {system ? (language === 'fa' ? 'اتصال فقط‌خواندنی' : 'Read-only connection') : t.apiUnavailable}
             </div>
           </div>
-          <span className={\`connection-indicator \${system ? 'is-connected' : 'is-disconnected'}\`} />
+          <span className={`connection-indicator ${system ? 'is-connected' : 'is-disconnected'}`} />
         </div>
         <div className="sidebar-footer">v{system?.apiVersion ?? '—'} · {t.footer}</div>
       </aside>
@@ -588,7 +588,7 @@ function App() {
                   <h1>{t.overviewTitle}</h1>
                   <p>{t.overviewSubtitle}</p>
                 </div>
-                <div className={\`api-state \${system ? 'api-state-online' : 'api-state-offline'}\`}>
+                <div className={`api-state ${system ? 'api-state-online' : 'api-state-offline'}`}>
                   <span className="api-state-dot" />
                   {loading ? t.loading : system ? t.apiConnected : t.apiUnavailable}
                 </div>
