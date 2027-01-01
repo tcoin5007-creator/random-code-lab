@@ -49,8 +49,8 @@ public sealed class PowerPointPresentationService
     private const long MaximumExpandedBytes = 300L * 1024 * 1024;
     private const int MaximumPackageEntries = 20_000;
     private const double MaximumCompressionRatio = 200;
-    private const long SlideWidth = 12_192_000;
-    private const long SlideHeight = 6_858_000;
+    private const int SlideWidth = 12_192_000;
+    private const int SlideHeight = 6_858_000;
     private readonly OpenXmlValidator validator = new(FileFormatVersions.Office2019);
 
     public void Create(
@@ -151,12 +151,16 @@ public sealed class PowerPointPresentationService
             var layoutId = presentationPart.Presentation?.SlideMasterIdList?
                 .Elements<P.SlideMasterId>().SingleOrDefault()
                 ?? throw new PowerPointDocumentException("The presentation has no slide master.");
-            var masterPart = presentationPart.GetPartById(layoutId.RelationshipId!.Value) as SlideMasterPart
+            var masterRelationshipId = layoutId.RelationshipId?.Value
+                ?? throw new PowerPointDocumentException("The slide master relationship ID is missing.");
+            var masterPart = presentationPart.GetPartById(masterRelationshipId) as SlideMasterPart
                 ?? throw new PowerPointDocumentException("The slide master relationship is invalid.");
             var layoutReference = masterPart.SlideMaster?.SlideLayoutIdList?
                 .Elements<P.SlideLayoutId>().SingleOrDefault()
                 ?? throw new PowerPointDocumentException("The slide master has no slide layout.");
-            var layoutPart = masterPart.GetPartById(layoutReference.RelationshipId!.Value) as SlideLayoutPart
+            var layoutRelationshipId = layoutReference.RelationshipId?.Value
+                ?? throw new PowerPointDocumentException("The slide layout relationship ID is missing.");
+            var layoutPart = masterPart.GetPartById(layoutRelationshipId) as SlideLayoutPart
                 ?? throw new PowerPointDocumentException("The slide layout relationship is invalid.");
             AppendSlideCore(presentationPart, layoutPart, slide);
         });
@@ -218,7 +222,7 @@ public sealed class PowerPointPresentationService
 
         slideLayoutPart.SlideLayout = new P.SlideLayout(
             new P.CommonSlideData(CreateShapeTree()),
-            new D.ColorMapOverride(new D.MasterColorMapping()))
+            new P.ColorMapOverride(new D.MasterColorMapping()))
         {
             Type = P.SlideLayoutValues.Blank,
             Preserve = true
@@ -250,7 +254,7 @@ public sealed class PowerPointPresentationService
         {
             Cx = SlideWidth,
             Cy = SlideHeight,
-            Type = P.SlideSizeValues.Wide
+            Type = P.SlideSizeValues.Screen16x9
         };
         presentation.NotesSize = new P.NotesSize
         {
@@ -383,7 +387,7 @@ public sealed class PowerPointPresentationService
         foreach (var paragraph in paragraphs)
         {
             body.Append(new D.Paragraph(
-                new D.ParagraphProperties { Alignment = D.TextAlignmentType.Left },
+                new D.ParagraphProperties { Alignment = D.TextAlignmentTypeValues.Left },
                 new D.Run(
                     new D.RunProperties
                     {
@@ -391,10 +395,7 @@ public sealed class PowerPointPresentationService
                         FontSize = fontSize,
                         Bold = fontSize >= 3_000
                     },
-                    new D.Text(paragraph)
-                    {
-                        Space = SpaceProcessingModeValues.Preserve
-                    }),
+                    new D.Text(paragraph)),
                 new D.EndParagraphRunProperties { Language = "en-US" }));
         }
 
