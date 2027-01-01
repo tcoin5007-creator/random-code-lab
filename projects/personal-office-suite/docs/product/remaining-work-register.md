@@ -9,7 +9,7 @@
 | Component | Verified state | Remaining truth boundary |
 |---|---|---|
 | Repository isolation | Initial project confined to `projects/personal-office-suite/` plus dedicated Actions workflows | Every future PR must pass the changed-path gate |
-| Shared .NET/API core | .NET 10 host, six-engine registry, health/status/discovery routes; first local Identity/SQLite authentication and Workspace API slice is implemented on `pos/core-identity-workspaces` | New-install SQLite only; exact-head CI/review pending; document APIs are not yet exposed; PostgreSQL, schema migrations, encrypted key ring, multi-tenant production operations and deployment remain open |
+| Shared .NET/API core | .NET 10 host, six-engine registry, health/status/discovery; PR #30 exact head `75373dbe1bcb0b62d09d32efa21a5a0e452c6cd2` verifies one-time Identity bootstrap, secure session/CSRF, rate limiting, login/logout, workspace CRUD metadata, idempotency and membership isolation | Fresh-install SQLite only; document APIs not yet exposed; PostgreSQL, versioned production migrations, encrypted key ring, backup/restore, MFA/recovery, membership administration, multi-tenant operations and deployment remain open |
 | Word basic DOCX and CLI | PR #5 merged; controlled create/read/append/validate workflow and package-safety guards passed | Basic text workflow only; no general DOCX preservation or Word parity |
 | Word rich DOCX | PR #10 merged; exact-head build, CLI, OpenXmlValidator, controlled rich mutation/preservation and LibreOffice PDF render smoke passed | Rich DOCX subset only. No full editor, advanced pagination, full field/reference model, arbitrary package preservation or Microsoft Word rendering parity |
 | Excel initial XLSX package | PR #7 merged; workbook/worksheet and literal text, numeric and Boolean cell round-trip plus package validation passed | Does not establish complete workbook semantics or UI |
@@ -41,6 +41,19 @@ The current descendant integration chain verifies the listed bounded engine slic
 All six descriptors remain `partial`; all feature backlogs and ten release gates remain active. PRs #22–#28 remain open, stacked and unmerged; PR #22/#23 are ready for review and PR #24–#28 are draft. A new Identity/Workspace PR is being prepared on branch `pos/core-identity-workspaces`.
 
 
+
+## 1B. Identity and Workspace gate — PR #30 head
+
+Exact code head: `75373dbe1bcb0b62d09d32efa21a5a0e452c6cd2`.
+
+| Workflow | Run | Result |
+|---|---:|---|
+| .NET/API build, frontend checks, 12 Identity/Workspace integration groups and HTTP smoke | [53143976240](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53143976240) | PASS |
+| Word DOCX round-trip, preservation and visual/PDF regression | [53143976239](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53143976239) | PASS |
+| Repository docs/catalog/project-boundary validation | [53143970077](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53143970077) | PASS |
+| .NET/API push verification on the same code head | [53143970058](https://github.com/tcoin5007-creator/random-code-lab/actions/runs/53143970058) | PASS |
+
+The integration log records 12 executable PASS groups, including cross-user workspace isolation, CSRF enforcement, bootstrap one-time behavior, idempotent workspace creation and logout. API and contract builds passed with 0 warnings and 0 errors. This is a verified bounded local identity/workspace slice, not production-ready multi-tenant SaaS. Versioned EF migrations, backup/restore, encrypted Data Protection keys, MFA/recovery, PostgreSQL, invitations/role administration and security review remain open.
 
 ## 1B. Web Workspace status — PR #28
 
@@ -302,8 +315,8 @@ Each pass must identify reviewer, exact commit SHA, test run URL, result and ope
 | Delivery register | PR #13 initial and PR #16 post-plugin refresh are merged; this PR refreshes the register after PR #18 storage delivery | Governance artifact only; it does not mark open product capabilities complete |
 | Plugin package manager v1 | PR #15 merged; exact-head plugin build, signature/security/lifecycle suite, full CLI keygen → pack → inspect → install → list → uninstall E2E, API/contract, repository validator, Word regression and existing Python tests passed | Packages remain InstalledDisabled; runtime/sandbox, permission enforcement, consent, update/rollback, remote repository, activation and cross-platform clean-install tests remain open |
 | Local resource store v1 | PR #18 merged; exact code-head storage tests and .NET/API checks passed, with final delivery-register/catalog validation successful; content addressing, immutable versions, manifest inspection, optimistic concurrency, idempotency, integrity and adversarial path/metadata tests passed | File-backed single-host prototype only; no SQLite/PostgreSQL server repository, object storage, authZ, at-rest encryption, backup/restore, garbage collection or public API/MCP integration |
-| PowerPoint | First native PPTX creation/slide-text lifecycle slice in PR #24; create/inspect/append/remove, OpenXmlValidator and atomic-failure acceptance checks passed on code head `e170c42e23faf7a765d1f920fe7dce9fd33d7553`; full PR-head revalidation pending | Partial only. No arbitrary-deck editing, preservation matrix, shapes/media/charts, layouts/masters UI, notes/review, transitions/animations, rendering/export, interchange or application UI |
-| Outlook / OneNote / Access | Registered as planned engines | No executable engine yet |
+| PowerPoint | First native PPTX create/inspect/slide-text lifecycle slice in PR #24; exact head `0a3575ca604a01b70e41bc07abf0e03f4935b9c9` and descendant PR #27 integration checks passed | Partial only. No arbitrary-deck editing, preservation matrix, shapes/media/charts, layouts/masters UI, notes/review, transitions/animations, rendering/export, interchange or application UI |
+| Outlook / OneNote / Access | Partial bounded engines delivered in PRs #25–#27: Outlook EML/MIME file handling, OneNote `.posnote` package lifecycle, Access `.posdb` relational data slice; all passed their exact descendant integration checks on PR #27 head | No live Outlook/Exchange transport, native `.one/.onepkg`, `.accdb/.mdb` compatibility, complete query/form/report engines, provider integration or full product UI |
 
 Current open delivery PRs:
 - [PR #22 — worksheet lifecycle, styles, data validation and base native tables](https://github.com/tcoin5007-creator/random-code-lab/pull/22) — Ready for Review; exact-head Excel, .NET/API, repository-validation and Python 3.10–3.13 gates passed; not merged.
@@ -313,9 +326,9 @@ Current open delivery PRs:
 - [PR #26 — native .posdb relational engine](https://github.com/tcoin5007-creator/random-code-lab/pull/26) — Draft, stacked after #25; Access database tests passed on its exact head; not merged.
 - [PR #27 — native .posnote notebook engine](https://github.com/tcoin5007-creator/random-code-lab/pull/27) — Draft, stacked after #26; OneNote, Access, Outlook, PowerPoint, Word and .NET/API exact integration-head checks passed; not merged.
 - [PR #28 — API-backed web workspace dashboard](https://github.com/tcoin5007-creator/random-code-lab/pull/28) — Draft, stacked after #27; frontend tests/build, .NET/API and Word regression passed on exact head; not merged.
-- PR #30 is being prepared from `pos/core-identity-workspaces`, stacked after #28. It implements first-run identity/session and workspace authorization; exact-head CI is pending.
+- [PR #30 — secure Identity and Workspace API foundation](https://github.com/tcoin5007-creator/random-code-lab/pull/30) — Draft, stacked after #28; exact head `75373dbe1bcb0b62d09d32efa21a5a0e452c6cd2` passed .NET/API, frontend, 12 identity integration PASS groups, HTTP smoke, Word regression and repository validation.
 
-Final dependency order: #22 → #23 → #24 → #25 → #26 → #27 → #28 → #30. After every upstream merge, retarget the next PR to its new base, rerun the full relevant exact-head CI matrix, resolve reviews and run regression/security checks before moving to the next dependent PR. This sequence does not mean that bounded PRs complete the full Office Suite; the remaining feature backlog and final release gates still apply.
+Final dependency order: #22 → #23 → #24 → #25 → #26 → #27 → #28 → #30 → subsequent authenticated document lifecycle and editor deliveries. After every upstream merge, retarget the next PR to its new base, rerun the full relevant exact-head CI matrix, resolve reviews and run regression/security checks before moving to the next dependent PR. This sequence does not mean that bounded PRs complete the full Office Suite; the remaining feature backlog and final release gates still apply.
 
 The project repository currently reports public. The existing private-repository requirement is a release blocker: make the repository private through the repository owner/admin settings or an authorized GitHub administration integration before any final publication or real user-data use. No credentials or private documents may be committed while the repository is public.
 
