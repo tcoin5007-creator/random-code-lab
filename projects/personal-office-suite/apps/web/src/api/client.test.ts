@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, getSystemStatus } from './client';
+import { getSystemStatus } from './client';
 
 const jsonResponse = (body: unknown, status = 200, contentType = 'application/json') =>
   new Response(JSON.stringify(body), {
@@ -60,6 +60,6 @@ describe('workspace API client', () => {
     ));
 
     await expect(getSystemStatus(new AbortController().signal))
-      .rejects.toMatchObject<ApiError>({ status: 401 });
+      .rejects.toMatchObject({ status: 401 });
   });
 });
