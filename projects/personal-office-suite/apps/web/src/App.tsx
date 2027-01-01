@@ -315,13 +315,15 @@ function App() {
         getSystemStatus(signal),
         getEngines(signal),
       ]);
-      if (!Array.isArray(nextEngines) || !Array.isArray(nextSystem.engines)) {
-        throw new Error('API contract mismatch: engine lists are missing.');
+      if (!Array.isArray(nextEngines)) {
+        throw new Error('API contract mismatch: engine discovery list is missing.');
       }
-      const endpointIds = nextEngines.map((engine) => engine.id).sort();
-      const statusIds = nextSystem.engines.map((engine) => engine.id).sort();
-      if (endpointIds.join('|') !== statusIds.join('|')) {
-        throw new Error('API contract mismatch: engine discovery responses disagree.');
+      if (nextSystem.engines) {
+        const endpointIds = nextEngines.map((engine) => engine.id).sort();
+        const statusIds = nextSystem.engines.map((engine) => engine.id).sort();
+        if (endpointIds.join('|') !== statusIds.join('|')) {
+          throw new Error('API contract mismatch: engine discovery responses disagree.');
+        }
       }
       setSystem(nextSystem);
       setEngines(nextEngines);
