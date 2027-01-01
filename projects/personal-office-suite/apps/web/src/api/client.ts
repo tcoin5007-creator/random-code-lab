@@ -4,9 +4,8 @@ export interface SystemStatus {
   productName: string;
   serviceName: string;
   phase: string;
-  lifecycleStatus: string;
   apiVersion: string;
-  engines: EngineDescriptor[];
+  engines?: EngineDescriptor[];
 }
 
 export class ApiError extends Error {
@@ -54,8 +53,31 @@ async function getJson<T>(path: string, signal: AbortSignal): Promise<T> {
   }
 }
 
-export function getSystemStatus(signal: AbortSignal): Promise<SystemStatus> {
-  return getJson<SystemStatus>('/api/v1/system/status', signal);
+function readString(
+  source: Record<string, unknown>,
+  keys: readonly string[],
+  fallback: string,
+): string {
+  for (const key of keys) {
+    const value = source[key];
+    if (typeof value === 'string' && value.trim()) return value.trim();
+  }
+  return fallback;
+}
+
+export async function getSystemStatus(signal: AbortSignal): Promise<SystemStatus> {
+  const raw = await getJson<Record<string, unknown>>('/api/v1/system/status', signal);
+  const engines = Array.isArray(raw.engines)
+    ? (raw.engines as EngineDescriptor[])
+    : undefined;
+
+  return {
+    productName: readString(raw, ['productName', 'product', 'applicationName'], 'Personal Office Suite'),
+    serviceName: readString(raw, ['serviceName', 'service', 'name'], 'API'),
+    phase: readString(raw, ['phase', 'status', 'lifecycleStatus'], '—'),
+    apiVersion: readString(raw, ['apiVersion', 'version'], '—'),
+    engines,
+  };
 }
 
 export function getEngines(signal: AbortSignal): Promise<EngineDescriptor[]> {
